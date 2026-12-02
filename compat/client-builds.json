@@ -1,0 +1,307 @@
+[
+  {
+    "steam_app": 1203620,
+    "steam_build": 27063612,
+    "sha256": "20f1d447dffba3f027295ce8923296305b3ca7cd3db7e582c6030b958c306e9d",
+    "timestamp": "0x6b0edfc6",
+    "size_of_image": "0x2a7c000",
+    "features": {
+      "stock_marker_replication": [
+        "replication_entry",
+        "replication_iterator_setup",
+        "visibility_skip",
+        "position_and_default",
+        "marker_type_store",
+        "visibility_store",
+        "replication_iterator_advance"
+      ],
+      "stock_marker_rumor_type": [
+        "marker_lookup_entry",
+        "marker_type_selection",
+        "rumor_hash_setup",
+        "quest_kind_selection",
+        "quest_and_lore"
+      ],
+      "native_map_hint_rendering": [
+        "hint_bar_entry",
+        "hint_bar_row_call",
+        "hint_row_entry",
+        "hint_row_return"
+      ]
+    },
+    "anchors": {
+      "replication_entry": {
+        "rva": "0x319680",
+        "pattern": "40 55 41 54 48 8D 6C 24 B8 48 81 EC 48 01 00 00 41 B8 70 00 00 00 48 8D 54 24 30 4C 8B E1",
+        "unwind": [
+          "0x319680",
+          "0x3196de"
+        ],
+        "game_program": {
+          "descriptor_rva": "0x1e6e950",
+          "name": "replicate_map_markers_for_ui",
+          "contract": "0xbb026310"
+        }
+      },
+      "replication_iterator_setup": {
+        "rva": "0x3196c1",
+        "pattern": "C7 44 24 28 A9 08 C2 F2 C7 44 24 2C F9 3F D9 6F E8 5A F7 6A 00 84 C0 0F 84 5F 07 00 00",
+        "unwind": [
+          "0x319680",
+          "0x3196de"
+        ],
+        "edges": [
+          {
+            "offset": "0x10",
+            "opcode": "E8",
+            "target": "0x9c8e30"
+          },
+          {
+            "offset": "0x17",
+            "opcode": "0F 84",
+            "target": "0x319e3d"
+          }
+        ]
+      },
+      "visibility_skip": {
+        "rva": "0x319760",
+        "pattern": "48 8B 44 24 58 48 85 C0 74 09 80 38 00 0F 84 60 06 00 00 48 8B 44 24 50 48 8B 50 18 4C 8B 40 10",
+        "unwind": [
+          "0x3196de",
+          "0x319e3d"
+        ],
+        "edges": [
+          {
+            "offset": "0x8",
+            "opcode": "74",
+            "target": "0x319773"
+          },
+          {
+            "offset": "0xd",
+            "opcode": "0F 84",
+            "target": "0x319dd3"
+          }
+        ]
+      },
+      "position_and_default": {
+        "rva": "0x319a04",
+        "pattern": "89 46 08 0F 10 07 0F 11 46 10 F2 0F 10 4F 10 F2 0F 11 4E 20 C6 46 34 02 4C 8B 54 24 50 41 8B 42 10",
+        "unwind": [
+          "0x3196de",
+          "0x319e3d"
+        ]
+      },
+      "marker_type_store": {
+        "rva": "0x319b4d",
+        "pattern": "89 46 30 4C 8B 44 24 40 4D 85 C0 0F 84 D4 00 00 00 41 0F B6 00",
+        "unwind": [
+          "0x3196de",
+          "0x319e3d"
+        ],
+        "edges": [
+          {
+            "offset": "0xb",
+            "opcode": "0F 84",
+            "target": "0x319c32"
+          }
+        ]
+      },
+      "visibility_store": {
+        "rva": "0x319d99",
+        "pattern": "48 8B 44 24 58 48 85 C0 74 15 48 8B 40 08 48 89 46 40 48 8B 44 24 58 0F B6 08 88 4E 34 EB 1B 48 8B 44 24 70 48 85 C0 74 09 48 8B 00 48 89 46 40 EB 08 48 C7 46 40 00 00 00 00",
+        "unwind": [
+          "0x3196de",
+          "0x319e3d"
+        ],
+        "edges": [
+          {
+            "offset": "0x8",
+            "opcode": "74",
+            "target": "0x319db8"
+          },
+          {
+            "offset": "0x1d",
+            "opcode": "EB",
+            "target": "0x319dd3"
+          },
+          {
+            "offset": "0x27",
+            "opcode": "74",
+            "target": "0x319dcb"
+          },
+          {
+            "offset": "0x30",
+            "opcode": "EB",
+            "target": "0x319dd3"
+          }
+        ]
+      },
+      "replication_iterator_advance": {
+        "rva": "0x319dd3",
+        "pattern": "41 B8 70 00 00 00 48 8D 54 24 30 49 8B CC E8 4A F0 6A 00 41 B9 20 20 3C 00 84 C0 0F 85 6C F9 FF FF",
+        "unwind": [
+          "0x3196de",
+          "0x319e3d"
+        ],
+        "edges": [
+          {
+            "offset": "0xe",
+            "opcode": "E8",
+            "target": "0x9c8e30"
+          },
+          {
+            "offset": "0x1b",
+            "opcode": "0F 85",
+            "target": "0x319760"
+          }
+        ]
+      },
+      "marker_lookup_entry": {
+        "rva": "0xd4b450",
+        "pattern": "48 89 74 24 20 57 48 83 EC 20 48 8B 05 67 10 B3 01 33 FF 48 8B F1 8B CF 48 8B 90 D0 00 00 00 48 8B 02 48 85 C0 74 04 48 8B 48 38 40 38 B9 81 78 46 00 0F 85 5B 01 00 00",
+        "unwind": [
+          "0xd4b450",
+          "0xd4b488"
+        ]
+      },
+      "marker_type_selection": {
+        "rva": "0xd4b48d",
+        "pattern": "8B 5E 30 48 89 6C 24 38 BD A3 CB 47 A4 3B DD 75 51",
+        "unwind": [
+          "0xd4b488",
+          "0xd4b4ef"
+        ],
+        "edges": [
+          {
+            "offset": "0xf",
+            "opcode": "75",
+            "target": "0xd4b4ef"
+          }
+        ]
+      },
+      "rumor_hash_setup": {
+        "rva": "0xd4b4ef",
+        "pattern": "8B 4E 08 BD 22 C1 A7 8B 4C 89 74 24 40 41 BE 08 DC CA A7 81 FB 5F 0C CE AF 75 30",
+        "unwind": [
+          "0xd4b4ef",
+          "0xd4b4f7"
+        ],
+        "edges": [
+          {
+            "offset": "0x19",
+            "opcode": "75",
+            "target": "0xd4b53a"
+          }
+        ]
+      },
+      "quest_kind_selection": {
+        "rva": "0xd4b514",
+        "pattern": "48 8B C8 E8 04 5F 50 00 84 C0 BB E5 92 2E C5 41 0F 45 DE EB 2F",
+        "unwind": [
+          "0xd4b4f7",
+          "0xd4b5d1"
+        ],
+        "edges": [
+          {
+            "offset": "0x3",
+            "opcode": "E8",
+            "target": "0x1251420"
+          },
+          {
+            "offset": "0x13",
+            "opcode": "EB",
+            "target": "0xd4b558"
+          }
+        ]
+      },
+      "quest_and_lore": {
+        "rva": "0xd4b53a",
+        "pattern": "E8 51 59 01 00 48 85 C0 75 D0 8B 4E 08 E8 B4 64 FF FF 48 85 C0 74 07 40 38 78 08 0F 44 DD",
+        "unwind": [
+          "0xd4b4f7",
+          "0xd4b5d1"
+        ],
+        "edges": [
+          {
+            "offset": "0x0",
+            "opcode": "E8",
+            "target": "0xd60e90"
+          },
+          {
+            "offset": "0x8",
+            "opcode": "75",
+            "target": "0xd4b514"
+          },
+          {
+            "offset": "0xd",
+            "opcode": "E8",
+            "target": "0xd41a00"
+          },
+          {
+            "offset": "0x15",
+            "opcode": "74",
+            "target": "0xd4b558"
+          }
+        ]
+      },
+      "hint_bar_entry": {
+        "rva": "0xcffb40",
+        "pattern": "48 89 5C 24 20 55 56 57 41 54 41 55 48 8D 6C 24 C9 48 81 EC B0 00 00 00",
+        "unwind": [
+          "0xcffb40",
+          "0xcffc58"
+        ]
+      },
+      "hint_bar_row_call": {
+        "rva": "0xcffcd9",
+        "pattern": "88 45 DF 4C 89 6D E7 E8 AB F6 FF FF 44 38 2B 74 18 44 38 6B 01 75 12 84 C0 74 0B 45 38 6F 40 75 05 40 B7 01 EB 03 40 32 FF 48 FF C6 49 83 C6 50 49 3B 74 24 08 72 80",
+        "unwind": [
+          "0xcffc58",
+          "0xcffd28"
+        ],
+        "edges": [
+          {
+            "offset": "0x7",
+            "opcode": "E8",
+            "target": "0xcff390"
+          },
+          {
+            "offset": "0x35",
+            "opcode": "72",
+            "target": "0xcffc90"
+          }
+        ]
+      },
+      "hint_row_entry": {
+        "rva": "0xcff390",
+        "pattern": "40 55 53 56 57 48 8D AC 24 08 FE FF FF 48 81 EC F8 02 00 00 F6 41 1A 04 48 8B F2 0F 29 B4 24 E0 02 00 00 48 8B F9 0F 84 00 07 00 00",
+        "unwind": [
+          "0xcff390",
+          "0xcff5bd"
+        ],
+        "edges": [
+          {
+            "offset": "0x26",
+            "opcode": "0F 84",
+            "target": "0xcffabc"
+          }
+        ]
+      },
+      "hint_row_return": {
+        "rva": "0xcffab8",
+        "pattern": "B0 01 EB 02 32 C0 0F 28 B4 24 E0 02 00 00 48 81 C4 F8 02 00 00 5F 5E 5B 5D C3",
+        "unwind": [
+          "0xcffa8c",
+          "0xcffad2"
+        ],
+        "edges": [
+          {
+            "offset": "0x2",
+            "opcode": "EB",
+            "target": "0xcffabe"
+          }
+        ]
+      }
+    }
+  }
+]
