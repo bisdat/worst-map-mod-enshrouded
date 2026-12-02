@@ -27,7 +27,12 @@ KilnWorldEventFn life{};
 KilnTickFn ticks[2]{};
 std::string_view mode;
 unsigned reads{}, rectangles{}, originals{}, wraps{}, entities{}, wanted{}, time_step{};
-bool open = true;
+bool open = true, popup{}, shift{};
+unsigned cyan{}, crosses{};
+KilnMidFn observe{};
+KilnUiTickFn finish{};
+float mouse_x=50;
+
 unsigned screen_frame=9;
 uint32_t session = 3;
 uint8_t marker[40]{}, vis[24]{};
@@ -71,8 +76,22 @@ void setup() {
             *address = uintptr_t(GetModuleHandleW(nullptr)) + anchor.rva + (mode == "signature");
             return 0;
         }
+        if (mode=="clip" && std::string_view(pattern.ptr,pattern.len).starts_with("0F 10 00")) {
+            *n=1; *address=uintptr_t(GetModuleHandleW(nullptr))+0xc3b764; return 0;
+        }
         return KILN_ERR_NOT_FOUND;
     };
+    hooks.mid2_checked=[](KilnOwner,uintptr_t,const KilnHookOrder*,KilnMidFn fn,void*,KilnHandle* h,unsigned*)->KilnResult {
+        observe=fn; *h=20; return 0;
+    };
+    hooks.read=[](uintptr_t addr,void* out,size_t n)->KilnResult {
+        if (addr==1 && n==16) { float r[]={0,0,1000,1000}; std::memcpy(out,r,n); return 0; }
+        if (addr==2+0xf8 || addr==2+0x542e8) { std::memset(out,0,n); return 0; }
+        return KILN_ERR_NOT_FOUND;
+    };
+    ui.subscribe_ui_tick=[](KilnOwner,KilnUiTickFn fn,void*,KilnHandle* h)->KilnResult { finish=fn; *h=6; return 0; };
+    ui.pointer=[](KilnUiPointer* p){ p->flags=KILN_UI_POINTER_VALID; p->x=mouse_x; p->y=50; return true; };
+    ui.key_mods=[]()->uint32_t { return shift ? KILN_UI_MOD_SHIFT : 0; };
     hooks.code_state = [](uintptr_t, size_t, unsigned* state, uint64_t*) -> KilnResult {
         *state = mode == "foreign" ? KILN_CODE_FOREIGN : KILN_CODE_ORIGINAL; return 0;
     };
@@ -95,9 +114,12 @@ void setup() {
     renderer.release = [](KilnHandle h)->KilnResult {
         assert(h==77 && wanted); wanted=0; return 0;
     };
-    ui.draw_rect = [](float x, float y, float right, float bottom, unsigned, float, int) {
+    ui.draw_rect = [](float x, float y, float right, float bottom, unsigned color, float, int) {
+        if(color==0x00ffffff) { ++cyan; return; }
+        if(color==0xff40ffff) { assert((x+right)/2==50 && (y+bottom)/2==50); ++crosses; return; }
         assert((x+right)/2 == 50 && (y+bottom)/2 == 75); ++rectangles;
     };
+    ui.popups = [](KilnUiPopups* p)->KilnResult { p->frame=screen_frame; p->available=1; p->flags=popup; return 0; };
     ui.screen = [](KilnUiScreen* o) -> KilnResult {
         o->available = 1; o->frame = screen_frame; o->ui_state = KILN_UI_STATE_PLAY; o->hud_screen = KILN_UI_HUD_MAP; return 0;
     };
@@ -105,7 +127,13 @@ void setup() {
         v->flags = open ? 7 : 0; v->frame = 9; v->session = session; v->hud_screen = KILN_UI_HUD_MAP;
         v->world_width = v->world_depth = v->map_width = v->map_height = 100;
         v->viewport_width = v->viewport_height = v->clip_width = v->clip_height = 100;
-        v->pixels_per_unit = 1; return 0;
+        v->pixels_per_unit = 1;
+        if (mode=="clip") {
+            v->flags=open ? 13 : 0;
+            v->viewport_width=v->viewport_height=v->map_width=v->map_height=v->canvas_width=v->canvas_height=1000;
+            v->cursor_x=v->cursor_z=50;
+        }
+        return 0;
     };
     world.game_program_find = [](unsigned k, KilnStr name) -> int {
         assert(k == KILN_WORLD_CLIENT && std::string_view(name.ptr,name.len) == "replicate_map_markers_for_ui"); return 7;
@@ -171,6 +199,11 @@ int main(int argc, char** argv) {
     KilnNativeContext context{sizeof(context), KILN_NATIVE_ABI_VERSION, KILN_NATIVE_PHASE_BOOT, KILN_SIDE_CLIENT, &api, 1};
     context.hooks_enabled = 1;
     if (mode == "abi") --world.header.size;
+    if(mode=="clip") {
+        SetEnvironmentVariableA("WORST_MAP_INDICATOR","1");
+        SetEnvironmentVariableA("WORST_MAP_SYNTHETIC","1");
+        vis[0]=2;
+    }
     int rc = kiln_native_init(&context);
     if (mode == "runtime" || mode == "hash" || mode == "abi" || mode == "cap" || mode == "signature" || mode == "foreign") {
         assert(rc == KILN_NATIVE_INIT_UNSUPPORTED && !stage && !draw); return 0;
@@ -185,6 +218,19 @@ int main(int argc, char** argv) {
     transform[0] = int64_t(50)<<32; transform[2] = int64_t(25)<<32;
     event(KILN_WORLD_STARTED); render(); assert(!rectangles && !wanted);
     tick(); tick(); render();
+    if (mode=="clip") {
+        assert(cyan==1 && !crosses && observe && finish && !rectangles);
+        KilnRegisters regs{}; regs.rax=1; regs.rdi=2;
+        KilnUiScreen sc{sizeof(sc)}; ui.screen(&sc);
+        observe(&regs,nullptr); finish(&sc,nullptr);
+        render(); assert(!crosses);
+        shift=true; render(); assert(crosses==2 && !rectangles);
+        popup=true; render(); assert(crosses==2); popup=false;
+        mouse_x=60; render(); assert(crosses==2); mouse_x=50;
+        finish(&sc,nullptr); render(); assert(crosses==2);
+        event(KILN_WORLD_STOPPING); render(); assert(crosses==2);
+        return 0;
+    }
     assert(originals == 2 && marker[0] == 1 && vis[0] == 0);
     if (mode == "contract" || mode == "refusal") { assert(!wraps && !reads && !rectangles); return 0; }
     if (mode == "demand") { assert(!reads && !rectangles && !wanted); return 0; }

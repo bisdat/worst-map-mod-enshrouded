@@ -1,6 +1,8 @@
 # Worst Map native marker prototype • 1.4.0-alpha.1
 
-Current diagnostic candidate: [1.4.0-alpha.2 findings, log guide and gameplay checks](KILN-RENDER-DIAGNOSTICS.md). The audit below records alpha.1.
+Current candidate: [alpha.3 map clipping and controlled gameplay checklist](KILN-CLIP.md).
+
+Previous diagnostic candidate: [1.4.0-alpha.2 findings, log guide and gameplay checks](KILN-RENDER-DIAGNOSTICS.md). The audit below records alpha.1.
 
 The review ZIP draws hidden overworld obelisks as gold outlines and flame shrines/sanctums as smaller filled squares. It runs in the Windows x64 client. The ZIP passed offline qualification and an isolated Kiln Library import. Gameplay testing remains open.
 

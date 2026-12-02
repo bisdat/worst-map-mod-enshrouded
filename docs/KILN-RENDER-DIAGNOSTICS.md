@@ -1,5 +1,7 @@
 # Phase 1 live rendering • 1.4.0-alpha.2
 
+Current build: [alpha.3 clip investigation and controlled test](KILN-CLIP.md).
+
 The tester reported 2,400 consecutive alpha.1 publications without drops. In session 1 seven of 1,007 rows qualified, and session 2 had zero eligible rows. Initialization, performance, re-entry and shutdown passed in that test. The named diagnostic ZIP was absent from this workspace. Those observations establish capture and publication. They leave presentation unresolved. A sampled last_drawn of zero can follow any closed-map callback, including one just after a successful draw.
 
 ## Findings from official dev.32.10

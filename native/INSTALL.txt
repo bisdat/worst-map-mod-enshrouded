@@ -1,4 +1,4 @@
-Worst Map native marker prototype 1.4.0-alpha.2
+Worst Map native marker prototype 1.4.0-alpha.3
 
 For Enshrouded Windows x64 client, Steam build 27063612, with Kiln
 0.2.0-dev.32.10 (Mod API 0.2.38). Offline-qualified review build.
@@ -21,9 +21,15 @@ To remove, close the client, disable or remove Worst Map from the test profile
 in the launcher, then restart. Optionally remove the ZIP import from the
 Library. No save edit, rollback patch or profile migration is required.
 
-For the passive diagnostic indicator, launch the test client with environment
-variable WORST_MAP_INDICATOR=1 (Steam launch option: WORST_MAP_INDICATOR=1 %command%).
-A cyan bar near the top left means a map frame passed the safety checks and
-visited the current session, even if there are zero drawable candidates.
-Remove the variable and restart to turn it off. Compare cumulative "render"
-lines before and after the map test. "draws" counts marker rectangle calls.
+For the direct-map diagnostic launch with these Steam options:
+WORST_MAP_INDICATOR=1 WORST_MAP_SYNTHETIC=1 %command%
+
+The cyan edge bar confirms map dispatch before clip selection. On the direct M
+map place the mouse on clear ground near screen centre. Verify a 46-by-46
+pixel patch around it is clear, then hold Shift with all mouse buttons up.
+The magenta plus is a synthetic world coordinate fixed until the map closes.
+Release Shift before crossing a control. The fallback admits whole glyphs
+only in a 40-pixel square at the corroborated cursor inside the measured map
+panel. WORST_MAP_CLIP_PROBE=1 enables the same test without the plus.
+Native CLIP, if available, uses the regular projection path.
+Remove these options and restart to disable test mode.

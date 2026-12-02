@@ -1,5 +1,6 @@
 #include "../native/snapshot.h"
 #include "../native/projection.h"
+#include "../native/map_clip.h"
 #include <cassert>
 #include <limits>
 #include <thread>
@@ -103,4 +104,22 @@ int main() {
     assert(!project(v, 400, 500, 10, 75, x, y));
     v.world_width = 0;
     assert(!project(v, 400, 500, 60, 75, x, y));
+
+    KilnMapView interior{};
+    interior.world_width = interior.world_depth = 1000;
+    interior.viewport_width = interior.canvas_width = 1600;
+    interior.viewport_height = interior.canvas_height = 900;
+    interior.map_width = 1600; interior.map_height = 900;
+    interior.pixels_per_unit = 1;
+    assert(!map_interior(interior, {0,0,0,0}));
+    assert(!map_interior(interior, {0,0,800,600}));
+    assert(!map_interior(interior, {NAN,0,1600,900}));
+    assert(!map_interior(interior, {100,0,1600,900}));
+    assert(map_interior(interior, {0,0,1600,900}));
+    assert(interior.clip_x==640 && interior.clip_y==360);
+    assert(interior.clip_width==320 && interior.clip_height==180);
+    interior.map_x=900;
+    assert(map_interior(interior, {0,0,1600,900}) && interior.clip_width==60);
+    interior.map_y=600;
+    assert(!map_interior(interior, {0,0,1600,900}));
 }
