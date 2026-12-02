@@ -1,5 +1,7 @@
 # The Worst Map Mod — Kiln native port audit
 
+Alpha.5 adds automatic rendering in the measured center of the direct map and five independently checked farm and mine placements. The alpha.4 center probe passed live testing. Alpha.5 gameplay is pending. [Automatic rendering evidence and gameplay checklist](KILN-AUTOMATIC.md)
+
 ## Phase 1 disposition
 
 Phase 1 has an offline-qualified, installable client prototype for Steam 27063612 and Kiln dev.32.10. It uses the read-only replication Before wrap, a bounded worker-to-UI snapshot and a draw-only map overlay. Gameplay acceptance is pending. The historical dev.32.9 port assessment and legacy feature inventory follow below. [Current SDK identity, architecture, regression results, package and gameplay checklist](KILN-PHASE1.md)

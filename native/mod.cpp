@@ -204,27 +204,32 @@ void KILN_CALL post(const KilnTickInfo* tick, void*) {
     }
     if (publications == 1 || publications % 600 == 0) render_report();
     if (publications == 1 || publications % 600 == 0 || (s.rejection && drops == 1))
-        report("snapshot step %llu batches %llu dropped %llu rejection %u rows %u candidates %u vanilla %u duplicates %u unsupported %u example %08x invalid %u shown %u last_drawn %u threads %u",
+        report("snapshot step %llu batches %llu dropped %llu rejection %u rows %u candidates %u vanilla %u duplicates %u unsupported %u example %08x invalid %u shown %u last_drawn %u threads %u farms %u mines %u",
                (unsigned long long)tick->step, (unsigned long long)publications, (unsigned long long)drops,
-               s.rejection, s.rows, s.candidates, s.vanilla, s.duplicates, s.unsupported, s.example_type, s.invalid, s.shown, last_drawn.load(), info.threads);
+               s.rejection, s.rows, s.candidates, s.vanilla, s.duplicates, s.unsupported, s.example_type, s.invalid, s.shown, last_drawn.load(), info.threads,s.farms,s.mines);
 }
 
 // Map-menu draw pass, before MOVUPS XMM0,[RAX]. UiNodeRect returned RAX.
 constexpr uintptr_t vignette_rva = 0xc3b764;
 constexpr char vignette_signature[] = "0F 10 00 F3 0F 11 7C 24 20 0F 11 45 B0 C7 45 B8 00 00 C8 43";
 const KilnHooksApi* clip_hooks{};
+enum class Foreground { pending, context_clear, await_color, clear, moving_control, marker_ui, menu, fade, ambiguous };
+bool layout_installed{};
 struct PanelObservation {
     MapPanel panel{};
     uint64_t generation{}, frame{};
     std::array<MapPanel,4> controls{};
     unsigned seen{};
+    Foreground foreground{};
+    bool started{};
 };
 thread_local PanelObservation pending_panel;
 PanelObservation completed_panel;
 std::mutex panel_mutex;
 
 void KILN_CALL observe_panel(KilnRegisters* regs, void*) {
-    pending_panel = {};
+    if (pending_panel.started) { pending_panel.foreground = Foreground::ambiguous; return; }
+    pending_panel.started = true;
     if (!initialized || !regs || !regs->rax || !regs->rdi) return;
     const auto generation = session.load();
     uint8_t submenu{};
@@ -232,8 +237,10 @@ void KILN_CALL observe_panel(KilnRegisters* regs, void*) {
     MapPanel panel{};
     if (generation && !clip_hooks->read(regs->rdi+0xf8, &submenu, sizeof submenu) && !submenu &&
         !clip_hooks->read(regs->rdi+0x542e8, &context, sizeof context) && !context &&
-        !clip_hooks->read(regs->rax, &panel, sizeof panel))
-        pending_panel = {panel, generation, 0};
+        !clip_hooks->read(regs->rax, &panel, sizeof panel)) {
+        pending_panel.panel = panel;
+        pending_panel.generation = generation;
+    }
 }
 
 void KILN_CALL complete_panel(const KilnUiScreen* screen, void*) {
@@ -267,6 +274,10 @@ void KILN_CALL observe_control(KilnRegisters* regs, void* user) {
               std::isfinite(c.x) && std::isfinite(c.y) && c.w > 0 && c.h > 0 &&
               std::isfinite(c.w) && std::isfinite(c.h);
     if (ok && (kind == Control::filter || kind == Control::locator)) {
+        float expansion{};
+        const auto& lane = kind == Control::filter ? regs->xmm15 : regs->xmm10;
+        std::memcpy(&expansion,lane.bytes,sizeof expansion);
+        if ((regs->r12 & 0xff) || expansion != 0.f) pending_panel.foreground = Foreground::moving_control;
         // The game pads these two rectangles by 30 UI units on each side.
         c.x -= 30; c.y -= 30; c.w += 60; c.h += 60;
     }
@@ -274,6 +285,35 @@ void KILN_CALL observe_control(KilnRegisters* regs, void* user) {
     if (!ok || (pending_panel.seen & (1u<<index))) c = {};
     pending_panel.controls[index] = c;
     pending_panel.seen |= 1u<<index;
+}
+
+enum class LayerSite { marker_context, fade_branch, fade_color };
+struct ForegroundSite { LayerSite kind; uintptr_t rva; const char* signature; };
+ForegroundSite foreground_sites[] = {
+    {LayerSite::marker_context, 0xc3c198, "45 84 F6 0F 84 D5 01 00 00 45 32 FF"},
+    {LayerSite::fade_branch, 0xc3bcc9, "0F 85 78 00 00 00 33 C0 48 C7 44 24 38 01 00 00 00"},
+    {LayerSite::fade_color, 0xc3bd3c, "89 85 C0 00 00 00 E8 29 20 E1 FF"}
+};
+
+void KILN_CALL observe_foreground(KilnRegisters* regs, void* user) {
+    if (!initialized || !pending_panel.generation || !regs) return;
+    auto& state = pending_panel.foreground;
+    if (state != Foreground::pending && state != Foreground::context_clear &&
+        state != Foreground::await_color && state != Foreground::clear) return;
+    auto kind = static_cast<const ForegroundSite*>(user)->kind;
+    if (kind == LayerSite::marker_context && state == Foreground::pending) {
+        // RDI holds the selected hover target. R14B gates the alternate contextual UI.
+        state = !regs->rdi && !(regs->r14 & 0xff) ? Foreground::context_clear : Foreground::marker_ui;
+    } else if (kind == LayerSite::fade_branch && state == Foreground::context_clear) {
+        uint8_t submenu{};
+        uintptr_t target{};
+        if (!regs->rdi || clip_hooks->read(regs->rdi+0xf8,&submenu,sizeof submenu) ||
+            clip_hooks->read(regs->rdi+0x542e8,&target,sizeof target)) state = Foreground::ambiguous;
+        else if (submenu || target) state = Foreground::menu;
+        else state = (regs->rflags & 0x40) ? Foreground::await_color : Foreground::clear;
+    } else if (kind == LayerSite::fade_color && state == Foreground::await_color) {
+        state = (regs->rax & 0xff000000u) ? Foreground::fade : Foreground::clear;
+    } else state = Foreground::ambiguous;
 }
 
 bool checked_mid(const KilnHooksApi* hooks, uintptr_t base, uintptr_t rva, const char* signature,
@@ -302,7 +342,7 @@ struct RenderStats {
     unsigned long long frames{}, invalid{}, menu{}, view_error{}, closed{}, open{}, clip{}, pixels{},
         no_frame{}, stale{}, hud{}, screen_error{}, unavailable{}, play{}, frame_skew{}, hud_skew{},
         session_miss{}, busy{}, visits{}, attempts{}, projection{}, clipped{}, draws{}, native_clip{}, fallback{}, synthetic_draws{}, covered{}, no_panel{}, unconfirmed{}, cursor_miss{};
-    unsigned long long paired{}, cursor_checks{}, reasons[6]{}, layout_ready{}, layout_missing{}, layout_blocked{}, center_admitted{};
+    unsigned long long paired{}, cursor_checks{}, reasons[6]{}, layout_ready{}, layout_missing{}, layout_blocked{}, foreground_missing{}, moving_control{}, marker_ui{}, late_menu{}, fade{}, automatic{}, center_admitted{};
     CursorSample cursor_samples[3]{}; // latest confirmed failure, confirmed success, passive pair
     std::array<MapPanel,4> controls{};
     PixelBounds region{};
@@ -337,7 +377,9 @@ void render_report() {
                c.frame,c.session,unsigned(c.shift),c.issues,c.wx,c.wz,c.px,c.py,c.mouse_x,c.mouse_y,c.px-c.mouse_x,c.py-c.mouse_y,
                c.clip.left,c.clip.top,c.clip.right,c.clip.bottom,c.viewport.left,c.viewport.top,c.viewport.right,c.viewport.bottom);
     }
-    if (center_test) {
+    {
+        report("automatic=%llu foreground_missing=%llu control_transition=%llu marker_context=%llu late_menu=%llu fade=%llu",
+               d.automatic,d.foreground_missing,d.moving_control,d.marker_ui,d.late_menu,d.fade);
         report("center layout_ready=%llu layout_missing=%llu layout_blocked=%llu admitted=%llu frame=%llu session=%llu seen=0x%x region_px=%.1f,%.1f..%.1f,%.1f",
                d.layout_ready,d.layout_missing,d.layout_blocked,d.center_admitted,d.layout_frame,d.layout_session,d.control_mask,d.region.left,d.region.top,d.region.right,d.region.bottom);
         const auto& c=d.controls;
@@ -357,7 +399,7 @@ void render_report() {
 }
 
 // Admission and telemetry run on the overlay frame. Layout observations contain copied values only.
-bool qualify_probe(const KilnUiFrame& f, KilnMapView& v, RenderStats& d) {
+bool automatic_clip(const KilnUiFrame& f, KilnMapView& v, RenderStats& d) {
     const auto native_view = v;
     std::unique_lock lock(panel_mutex,std::try_to_lock);
     if (!lock || v.hud_screen != KILN_UI_HUD_MAP || completed_panel.frame != v.frame ||
@@ -368,22 +410,39 @@ bool qualify_probe(const KilnUiFrame& f, KilnMapView& v, RenderStats& d) {
     if (!map_interior(v,panel.panel)) { ++d.no_panel; return false; }
     auto m = pixel_mapping(v,f.width,f.height);
     float cx=f.width/2, cy=f.height/2;
-    bool center_ok = false;
-    if (center_test) {
-        auto region = m.bounds(v.clip_x,v.clip_y,v.clip_width,v.clip_height);
-        if (native_view.flags & KILN_MAP_VIEW_CLIP) {
-            auto n=m.bounds(native_view.clip_x,native_view.clip_y,native_view.clip_width,native_view.clip_height);
-            region = n.valid() ? PixelBounds{std::max(region.left,n.left),std::max(region.top,n.top),
-                                             std::min(region.right,n.right),std::min(region.bottom,n.bottom)} : PixelBounds{};
-        }
-        d.control_mask = panel.seen; d.controls = panel.controls;
-        d.layout_frame = v.frame; d.layout_session = v.session;
-        d.region = center_region(region,cx,cy,m,panel.controls);
-        if (panel.seen != 15 || std::any_of(panel.controls.begin(), panel.controls.end(),
-                                             [](MapPanel c){ return !(c.w>0 && c.h>0); })) ++d.layout_missing;
-        else if (d.region.contains(cx,cy,20)) { center_ok = true; ++d.layout_ready; }
-        else ++d.layout_blocked;
+    auto region = m.bounds(v.clip_x,v.clip_y,v.clip_width,v.clip_height);
+    if (native_view.flags & KILN_MAP_VIEW_CLIP) {
+        auto n=m.bounds(native_view.clip_x,native_view.clip_y,native_view.clip_width,native_view.clip_height);
+        region = n.valid() ? PixelBounds{std::max(region.left,n.left),std::max(region.top,n.top),
+                                         std::min(region.right,n.right),std::min(region.bottom,n.bottom)} : PixelBounds{};
     }
+    d.control_mask = panel.seen; d.controls = panel.controls;
+    d.layout_frame = v.frame; d.layout_session = v.session;
+    d.region = center_region(region,cx,cy,m,panel.controls);
+    if (panel.seen != 15 || std::any_of(panel.controls.begin(), panel.controls.end(),
+                                         [](MapPanel c){ return !(c.w>0 && c.h>0); })) { ++d.layout_missing; return false; }
+    if (!d.region.contains(cx,cy,20)) { ++d.layout_blocked; return false; }
+    ++d.layout_ready;
+    if (!layout_installed) { ++d.foreground_missing; return false; }
+    switch (panel.foreground) {
+    case Foreground::clear: break;
+    case Foreground::moving_control: ++d.moving_control; return false;
+    case Foreground::marker_ui: ++d.marker_ui; return false;
+    case Foreground::menu: ++d.late_menu; return false;
+    case Foreground::fade: ++d.fade; return false;
+    default: ++d.foreground_missing; return false;
+    }
+    // Keep a pixel of clearance for the antialiased edge of an outline.
+    v.clip_x = (d.region.left+1-m.x_offset)/m.x_scale;
+    v.clip_y = (d.region.top+1-m.y_offset)/m.y_scale;
+    v.clip_width = (d.region.right-d.region.left-2)/m.x_scale;
+    v.clip_height = (d.region.bottom-d.region.top-2)/m.y_scale;
+    ++d.automatic;
+    return true;
+}
+
+bool qualify_probe(const KilnUiFrame& f, KilnMapView& v, RenderStats& d) {
+    auto m = pixel_mapping(v,f.width,f.height);
     KilnUiPointer pointer{sizeof(pointer)};
     if (!ui->pointer || !ui->key_mods || !ui->pointer(&pointer) ||
         pointer.flags != KILN_UI_POINTER_VALID || pointer.held ||
@@ -403,7 +462,7 @@ bool qualify_probe(const KilnUiFrame& f, KilnMapView& v, RenderStats& d) {
     }
     if (!shift) { ++d.unconfirmed; return false; }
     if (center_test) {
-        if (!center_ok || !m.viewport.contains(pointer.x,pointer.y) || !valid_map(v) || !center_patch(v,m,d.region,cx,cy)) return false;
+        if (!m.viewport.contains(pointer.x,pointer.y) || !center_patch(v,m,d.region,f.width/2,f.height/2)) return false;
         ++d.center_admitted;
     } else {
         if (!has_cursor) { ++d.unconfirmed; return false; }
@@ -455,10 +514,9 @@ void KILN_CALL frame(const KilnUiFrame* f, void*) {
     if (!drawing_active) return;
     if (indicator) ui->draw_rect(1,1,29,5,0x00ffffff,0,1);
     if (!(v.flags & KILN_MAP_VIEW_PIXELS)) { ++d.pixels; return; }
-    if (!(v.flags & KILN_MAP_VIEW_CLIP) || center_test) {
-        if (!clip_probe) return;
-        if (!qualify_probe(*f,v,d)) return;
-    }
+    if (!automatic_clip(*f,v,d)) return;
+    auto diagnostic_view = v;
+    bool probe_admitted = clip_probe && qualify_probe(*f,diagnostic_view,d);
     auto result = snapshots.visit(v.session, [&](const Marker* markers, unsigned count) {
         ++d.visits;
         d.valid=v; d.width=f->width; d.height=f->height; d.sampled=0;
@@ -467,21 +525,21 @@ void KILN_CALL frame(const KilnUiFrame* f, void*) {
         static uint64_t test_session{};
         static uint64_t test_closed{};
         static double test_x{},test_z{};
-        if (synthetic && v.world_width>0 && v.world_depth>0 && v.map_width>0 && v.map_height>0) {
+        if (synthetic && probe_admitted) {
+            const auto& probe = diagnostic_view;
             if (test_session!=v.session || test_closed!=d.closed) {
                 test_session=v.session; test_closed=d.closed;
-                test_x=(v.clip_x+.5*v.clip_width-v.map_x)*v.world_width/v.map_width;
-                test_z=(1-(v.clip_y+.5*v.clip_height-v.map_y)/v.map_height)*v.world_depth;
+                test_x=(probe.clip_x+.5*probe.clip_width-v.map_x)*v.world_width/v.map_width;
+                test_z=(1-(probe.clip_y+.5*probe.clip_height-v.map_y)/v.map_height)*v.world_depth;
             }
             float x{},y{};
-            if (project(v,f->width,f->height,test_x,test_z,x,y)) {
+            if (project(probe,f->width,f->height,test_x,test_z,x,y)) {
                 ui->draw_rect(x-6,y-1,x+6,y+1,0xff40ffff,0,1);
                 ui->draw_rect(x-1,y-6,x+1,y+6,0xff40ffff,0,1);
                 d.test_x=test_x; d.test_z=test_z; d.test_px=x; d.test_py=y;
                 ++d.synthetic_draws;
             }
         }
-        if (center_test) return; // Center qualification draws only the synthetic glyph.
         unsigned drawn=0;
         for (unsigned i=0;i<count;++i) {
             ++d.attempts;
@@ -492,7 +550,13 @@ void KILN_CALL frame(const KilnUiFrame* f, void*) {
             if(i<3) d.samples[d.sampled++]={pos[0],pos[2],x,y,visible ? 2 : int(projected)};
             if (!projected) { ++d.projection; continue; }
             if (!visible) { ++d.clipped; continue; }
-            ui->draw_rect(x-7,y-7,x+7,y+7,0xffd348ff,markers[i].shrine ? 7.f : 0.f,markers[i].shrine);
+            switch (markers[i].kind) {
+            case Kind::farm: ui->draw_rect(x-6,y-6,x+6,y+6,0x79db69ff,1,1); break;
+            case Kind::mine: ui->draw_rect(x-7,y-5,x+7,y+5,0x85cfffff,3,1); break;
+            case Kind::obelisk: ui->draw_rect(x-7,y-7,x+7,y+7,0xffd348ff,0,0); break;
+            case Kind::shrine: ui->draw_rect(x-7,y-7,x+7,y+7,0xffd348ff,7,1); break;
+            default: continue;
+            }
             ++drawn; ++d.draws;
         }
         last_drawn.store(drawn, std::memory_order_relaxed);
@@ -581,16 +645,24 @@ extern "C" KILN_EXPORT int KILN_CALL kiln_native_init(const KilnNativeContext* c
     center_test = GetEnvironmentVariableA("WORST_MAP_CENTER_TEST", setting, sizeof setting) == 1 && setting[0] == '1';
     synthetic = synthetic || center_test;
     clip_probe = synthetic || (GetEnvironmentVariableA("WORST_MAP_CLIP_PROBE", setting, sizeof setting) == 1 && setting[0] == '1');
-    if (clip_probe) {
+    {
         auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         bool panel = install_panel(hooks,base);
         report("checked map vignette observer %s",panel ? "installed" : "unavailable");
-        if (center_test && panel) {
+        layout_installed = panel;
+        if (panel) {
             for (auto& site : control_sites) {
                 bool ok=checked_mid(hooks,base,site.rva,site.signature,"worst-map/map-controls",observe_control,&site);
-                report("center control RVA %llx %s",(unsigned long long)site.rva,ok ? "installed" : "unavailable");
+                layout_installed &= ok;
+                report("map control RVA %llx %s",(unsigned long long)site.rva,ok ? "installed" : "unavailable");
+            }
+            for (auto& site : foreground_sites) {
+                bool ok=checked_mid(hooks,base,site.rva,site.signature,"worst-map/foreground",observe_foreground,&site);
+                layout_installed &= ok;
+                report("foreground RVA %llx %s",(unsigned long long)site.rva,ok ? "installed" : "unavailable");
             }
         }
+        report("automatic map clipping %s",layout_installed ? "ready" : "disabled: required observer unavailable");
     }
     initialized.store(true, std::memory_order_release);
     report("initialized; waiting for client world");

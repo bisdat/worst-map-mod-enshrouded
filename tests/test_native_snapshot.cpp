@@ -67,7 +67,40 @@ static void live_coordinates() {
     controls[1]={}; assert(!center_region(c.clip,1280,720,m,controls).valid());
 }
 
+static void qualified_pois() {
+    Snapshots snapshots;
+    snapshots.invalidate(3);
+    snapshots.begin();
+    auto rows = snapshots.reserve(11);
+    Row farm_row = make(1, farm, 0);
+    farm_row.id = sunsimmer;
+    Row mine_row = make(2, mine, 0);
+    mine_row.id = quarry;
+    rows[0] = rows[1] = farm_row;
+    rows[2] = mine_row; // Legitimate colocated POIs.
+    rows[3] = farm_row; rows[3].id = goat_farm;
+    rows[4] = rows[3]; rows[4].visibility = 1;
+    rows[5] = farm_row; rows[5].id = verdant_pasture;
+    rows[6] = rows[5]; rows[6].type = {}; rows[6].type_hash = 0xafce0c5f; rows[6].visibility = 2;
+    rows[7] = mine_row; rows[7].id = wetlands_mine; rows[7].dungeon = true;
+    rows[8] = mine_row; rows[8].id = goat_farm;
+    rows[9] = mine_row; rows[9].type[15] ^= 1;
+    rows[10] = mine_row; rows[10].id = wetlands_mine; rows[10].visibility = 3;
+    auto stats = snapshots.publish(3,11);
+    assert(stats.farms==1 && stats.mines==1 && stats.duplicates==3 && stats.unsupported==2);
+    assert(stats.invalid==1 && stats.vanilla==3 && stats.shown==2 && stats.candidates==5);
+    snapshots.visit(3,[](auto markers, unsigned count) {
+        assert(count==2 && markers[0].kind!=markers[1].kind);
+    });
+    snapshots.begin();
+    auto changed=snapshots.reserve(1);
+    *changed=mine_row; changed->id=wetlands_mine;
+    auto next=snapshots.publish(3,1);
+    assert(next.farms==0 && next.mines==1 && next.shown==1);
+}
+
 int main() {
+    qualified_pois();
     live_coordinates();
     Snapshots store;
     store.invalidate(1);

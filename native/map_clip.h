@@ -10,7 +10,8 @@ struct MapPanel { float x, y, w, h; };
 // Work in the game's UI units. Retain only the central portion of its measured
 // map panel, inside all four native vignette strips and the visible world.
 inline bool map_interior(KilnMapView& v, MapPanel p) {
-    if (!(std::isfinite(p.x) && std::isfinite(p.y) && p.w > 800 && p.h > 400 &&
+    if (!(valid_map(v) && std::isfinite(v.canvas_width) && std::isfinite(v.canvas_height) &&
+          std::isfinite(p.w) && std::isfinite(p.h) && std::isfinite(p.x) && std::isfinite(p.y) && p.w > 800 && p.h > 400 &&
           p.x >= 0 && p.y >= 0 && p.x+p.w <= v.canvas_width+1 &&
           p.y+p.h <= v.canvas_height+1 && v.pixels_per_unit > 0 &&
           v.viewport_width > 0 && v.viewport_height > 0)) return false;

@@ -31,6 +31,23 @@ inline uint32_t hash(const Guid& guid) {
 constexpr Guid obelisk{0xe1,0x90,0x31,0x64,0xcf,0xb5,0xa2,0x44,0x80,0x01,0x75,0x08,0xea,0x87,0x78,0x47};
 constexpr Guid shrine{0xce,0xf2,0x86,0xd4,0xa3,0x66,0xf4,0x4e,0x86,0xa4,0xbf,0x2e,0xa9,0xa2,0x43,0x73};
 
+constexpr Guid farm{0xda,0xb5,0x92,0xfa,0x59,0x65,0xd5,0x45,0xa7,0xc0,0x66,0xe3,0xb5,0xd5,0xa9,0x0a};
+constexpr Guid mine{0x98,0x99,0xdc,0x9b,0xa4,0xa8,0xde,0x4e,0x97,0x9d,0x9a,0x81,0x5e,0x10,0x6d,0xf0};
+constexpr Guid verdant_pasture{0x10,0x83,0xae,0x4a,0x18,0xc0,0x75,0x4d,0xb5,0x13,0x17,0xee,0xde,0x60,0x4e,0xfc};
+constexpr Guid goat_farm{0x63,0x23,0x9d,0x75,0xea,0x40,0xb8,0x4d,0x90,0x0d,0xd0,0x95,0x48,0xa9,0x38,0x29};
+constexpr Guid sunsimmer{0x74,0x12,0x38,0xe4,0xbd,0x3b,0xb2,0x49,0x9c,0xb1,0x8b,0x0a,0x7d,0xb6,0x7a,0x82};
+constexpr Guid quarry{0x5a,0xe8,0xb9,0x1e,0x6f,0x20,0x82,0x4f,0xaa,0x22,0xf3,0x52,0xa8,0x05,0xc5,0x6f};
+constexpr Guid wetlands_mine{0xc6,0xaf,0x99,0x67,0x65,0x11,0xe1,0x4c,0xa2,0x82,0x0f,0xe5,0x38,0xa3,0xce,0xec};
+
+enum class Kind { unsupported, obelisk, shrine, farm, mine };
+inline Kind marker_kind(const Row& r) {
+    if (r.type == obelisk) return Kind::obelisk;
+    if (r.type == shrine) return Kind::shrine;
+    if (r.type == farm && (r.id == verdant_pasture || r.id == goat_farm || r.id == sunsimmer)) return Kind::farm;
+    if (r.type == mine && (r.id == quarry || r.id == wetlands_mine)) return Kind::mine;
+    return Kind::unsupported;
+}
+
 inline bool rumor(uint32_t type) {
     return type == 0xafce0c5fu || type == 0x8ba7c122u ||
            type == 0xc52e92e5u || type == 0xa7cadc08u;
@@ -42,12 +59,12 @@ inline bool valid(const Row& row) {
            p[1] >= -1000 && p[1] <= 5000 && p[2] >= 0 && p[2] <= 12000;
 }
 
-struct Marker { Position position; bool shrine; };
+struct Marker { Position position; Kind kind; };
 
 struct Stats {
     unsigned rows{}, candidates{}, unsupported{}, invalid{}, vanilla{}, duplicates{}, shown{};
     uint32_t example_type{};
-    unsigned rejection{};
+    unsigned rejection{}, farms{}, mines{};
 };
 
 // Pre opens one batch. Each Before owns a disjoint reservation until its
@@ -109,7 +126,7 @@ public:
                 unsigned hidden = unsigned(std::find_if(it, last, [](const Row& r) {
                     return r.visibility != 0;
                 }) - it);
-                if (it->type != obelisk && it->type != shrine) {
+                if (marker_kind(*it) == Kind::unsupported) {
                     stats.unsupported += hidden;
                     if (hidden && !stats.example_type) stats.example_type = it->type_hash;
                 } else {
@@ -117,6 +134,8 @@ public:
                     if (hidden && (has_rumor || it + hidden != last)) stats.duplicates += hidden;
                     else if (hidden) {
                         stats.duplicates += hidden - 1;
+                        if (it->type == farm) ++stats.farms;
+                        if (it->type == mine) ++stats.mines;
                         staging[stats.shown++] = *it;
                     }
                 }
@@ -128,7 +147,7 @@ public:
         std::lock_guard lock(publication);
         if (session && session == generation) {
             count = stats.shown;
-            for (unsigned i = 0; i < count; ++i) ready[i] = {staging[i].position, staging[i].type == shrine};
+            for (unsigned i = 0; i < count; ++i) ready[i] = {staging[i].position, marker_kind(staging[i])};
         }
         return stats;
     }

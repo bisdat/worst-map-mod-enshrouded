@@ -65,6 +65,30 @@ def verify(path):
         assert image.read_rdata(image.base+addr,len(name)+1) == name+b"\0"
     for addr, value in [(0x14035fc,30),(0x1405288,60)]:
         assert struct.unpack("<f",image.read_rdata(image.base+addr,4))[0] == value
+    # Both side panels select expansion from submenu equality in R12B.
+    # The low lane survives the intervening Win64 calls in a nonvolatile XMM.
+    code(0xc3f786,"41 0F 94 C4")
+    code(0xc3e38d,"41 0F 94 C4")
+    for addr in (0xc3f968,0xc3e4c0): call(addr,0xa4d8f0)
+    for addr in (0xc3f98d,0xc3e4e5): call(addr,0xa52690)
+    code(0xc3f9a0,"44 0F 28 D0")
+    code(0xc3e510,"44 0F 28 F8")
+    # Context routine uses R14B for contextual controls and RDI for the resolved
+    # marker target. With both zero it bypasses both pieces of foreground UI.
+    call(0xc44e69, 0xc3be20)
+    code(0xc3c3aa,"48 85 FF 75 1E")
+    code(0xc3c3c8,"E9 A4 06 00 00")
+    assert image.read_rdata(image.base+0x1dccca8,10) == b"blackFade\0"
+    code(0xc3bcc2,"48 8B 4E 08 48 39 0E")
+    code(0xc3bd39,"C1 E0 18")
+    call(0xc3bd42, 0xa4dd70)
+    code(0xc3bd72,"0F B6 87 F8 00 00 00")
+    for addr, signature in [(0xc3c198,"45 84 F6 0F 84 D5 01 00 00 45 32 FF"),
+                            (0xc3bcc9,"0F 85 78 00 00 00 33 C0 48 C7 44 24 38 01 00 00 00"),
+                            (0xc3bd3c,"89 85 C0 00 00 00 E8 29 20 E1 FF")]:
+        code(addr,signature)
+        assert image.text.count(bytes.fromhex(signature)) == 1
+    print("Verified marker context, blackFade branch and submitted alpha")
     print("Verified cursor mapping and four unique read-only map control sites on 27063612")
     print("Verified centering, canvas, node layout and unique vignette observer on 27063612")
 

@@ -1,45 +1,33 @@
-Worst Map native marker prototype 1.4.0-alpha.4
+Worst Map native marker prototype 1.4.0-alpha.5
 
-For Enshrouded Windows x64 client, Steam build 27063612, with Kiln
-0.2.0-dev.32.10 (Mod API 0.2.38). Offline-qualified review build.
-Alpha.4 map alignment, control rectangles and multiplayer await gameplay testing.
+For the Windows x64 client, Steam build 27063612 and Kiln 0.2.0-dev.32.10
+(Mod API 0.2.38). Compare the ZIP hash with SHA256SUMS. With the client
+closed, import the ZIP into the Kiln Library, enable it in a separate client
+test profile and launch. Use one Worst Map version per profile.
 
-Close the client. Compare the ZIP SHA-256 with the accompanying SHA256SUMS.
-Import the ZIP into the Kiln launcher's Library, add Worst Map to a separate
-client test profile and enable it there. Keep the legacy Worst Map disabled.
-Start a fresh client with that profile. No server installation is needed.
+Open the direct world map. Real markers appear automatically in the central
+fifth of its width and height when the corresponding hidden rows are present.
+Pan a location toward the center to see its symbol. The map may be blank at
+the current position or while controls, a hover card or a transition are active.
 
-On the world map, a small gold outlined square represents a hidden overworld
-obelisk and a filled gold disc a hidden flame shrine/sanctum. Both are
-display-only. Visibility depends on which marker entities this client receives.
-Read kiln/logs/kiln.log for "client Before wrap active" and "snapshot step".
-The full Map Key, Find, minimap, resources and dungeon interiors are outside
-this build. A client step exceeding 4096 input rows drops the overlay for
-that step. Missing required signatures or capabilities disable the feature.
+Green square       Farm (Verdant Pasture, goat farm or Sunsimmer)
+Blue rounded bar   Mine (Cold Heights quarry or Wetlands ore deposit)
+Gold outline       Obelisk
+Gold disc          Flame shrine or sanctum
 
-To remove, close the client, disable or remove Worst Map from the test profile
-in the launcher, then restart. Optionally remove the ZIP import from the
-Library. No save edit, rollback patch or profile migration is required.
+All symbols are passive. Discovery, rumors, quests and travel actions remain
+under game control. In kiln/logs/kiln.log look for "automatic map clipping
+ready", "client Before wrap active", farms/mines, automatic, attempts and
+draws. Clipping or a missing observer can suppress the overlay. A snapshot
+over 4096 input rows is dropped. Multiplayer and alpha.5 live presentation
+await testing. This build targets the direct overworld map.
 
-For the center diagnostic use these Steam launch options:
+Optional diagnostics for Steam launch options:
 WORST_MAP_INDICATOR=1 WORST_MAP_CENTER_TEST=1 %command%
+The cyan bar marks dispatch. Hold Shift with the mouse buttons up inside
+the viewport for the magenta center probe. Releasing Shift hides the probe.
+Real markers use the same automatic region with or without the diagnostic.
+Remove the options and restart to stop the diagnostics.
 
-Open the direct M map with the mouse. Leave Shift up initially. Check the log
-for four installed center controls, layout_ready and region_px. The cyan bar
-confirms the map callback. Pan to visibly clear ground at the exact display
-center. With a clear 40 x 40 pixel square there and the mouse buttons up,
-hold Shift. Look for the magenta plus at the center. Move the pointer to
-another spot inside the window. A stationary plus establishes that the test
-is independent of cursor agreement. Release Shift before opening controls.
-Reacquire after a small pan. The plus follows the original world position
-and disappears if its glyph leaves the center square. Reopen the map to
-choose a new landmark. This mode draws only the synthetic map symbol.
-
-For the separate cursor test use WORST_MAP_SYNTHETIC=1 in place of
-WORST_MAP_CENTER_TEST=1. On clear ground in the middle fifth, verify a
-46 x 46 pixel area around the pointer and hold Shift. Check the cursor
-sample, issue counters, fallback and synthetic_draws. WORST_MAP_CLIP_PROBE=1
-runs the cursor test with the ordinary candidate symbols only. Center mode
-takes precedence when combined with either option. Remove the environment
-options and restart for normal operation. On a map with flags 0xD normal
-operation suppresses gold glyphs pending a qualified automatic clip.
+To remove, close the client, disable or remove Worst Map from the test
+profile and restart. The Library import can then be removed.
