@@ -25,6 +25,7 @@ bool TestExecutable(const char* exePath) {
 
     std::printf("Loaded %s (%zu bytes)\n", exePath, buffer.size());
 
+    bool passed = true;
     for (size_t i = 0; i < unlock_map_markers::kNumPatchSites; ++i) {
         const auto& spec = unlock_map_markers::kPatchSites[i];
         auto site = unlock_map_markers::FindPatchSite(buffer.data(), buffer.size(), spec);
@@ -37,36 +38,51 @@ bool TestExecutable(const char* exePath) {
                 site.matchCount,
                 static_cast<int>(site.state)
             );
-            return false;
+            passed = false;
+            continue;
+        }
+        if (std::memcmp(site.patchAddress, spec.originalBytes, spec.patchSize) != 0) {
+            std::fprintf(stderr, "FAIL: Site %zu (%s) did not contain original bytes\n", i + 1, spec.name);
+            passed = false;
+            continue;
         }
         const size_t fileOffset = static_cast<size_t>(site.patchAddress - buffer.data());
-        std::printf("  PASS: Site %zu (%s) unique unpatched match at file offset 0x%zx\n", i + 1, spec.name, fileOffset);
 
         std::memcpy(site.patchAddress, spec.replacementBytes, spec.patchSize);
-
         auto patchedSite = unlock_map_markers::FindPatchSite(buffer.data(), buffer.size(), spec);
+        std::memcpy(site.patchAddress, spec.originalBytes, spec.patchSize);
         if (patchedSite.matchCount != 1 ||
             patchedSite.state != unlock_map_markers::SiteMatchState::AlreadyPatched ||
             patchedSite.patchAddress != site.patchAddress) {
             std::fprintf(stderr, "FAIL: Site %zu (%s) did not match as AlreadyPatched after patching\n", i + 1, spec.name);
-            return false;
+            passed = false;
+            continue;
         }
 
-        std::memcpy(site.patchAddress, spec.originalBytes, spec.patchSize);
         auto restoredSite = unlock_map_markers::FindPatchSite(buffer.data(), buffer.size(), spec);
         if (restoredSite.matchCount != 1 ||
             restoredSite.state != unlock_map_markers::SiteMatchState::Unpatched ||
             restoredSite.patchAddress != site.patchAddress) {
             std::fprintf(stderr, "FAIL: Site %zu (%s) did not match as Unpatched after restore\n", i + 1, spec.name);
-            return false;
+            passed = false;
+            continue;
         }
+        std::printf("  PASS: Site %zu (%s) unique original at file offset 0x%zx, apply/restore round trip passed\n",
+                    i + 1, spec.name, fileOffset);
     }
-    return true;
+    return passed;
 }
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1) {
+        bool passed = true;
+        for (int i = 1; i < argc; ++i) {
+            if (!TestExecutable(argv[i])) passed = false;
+        }
+        return passed ? 0 : 1;
+    }
     if (!TestExecutable("C:\\temp\\enshrouded-re\\bin\\enshrouded.exe")) {
         return 1;
     }
