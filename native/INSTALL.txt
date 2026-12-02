@@ -1,4 +1,4 @@
-Worst Map native marker prototype 1.4.0-alpha.1
+Worst Map native marker prototype 1.4.0-alpha.2
 
 For Enshrouded Windows x64 client, Steam build 27063612, with Kiln
 0.2.0-dev.32.10 (Mod API 0.2.38). Offline-qualified review build.
@@ -10,7 +10,7 @@ client test profile and enable it there. Keep the legacy Worst Map disabled.
 Start a fresh client with that profile. No server installation is needed.
 
 On the world map, a small gold outlined square represents a hidden overworld
-obelisk and a small filled square a hidden flame shrine/sanctum. Both are
+obelisk and a filled gold disc a hidden flame shrine/sanctum. Both are
 display-only. Visibility depends on which marker entities this client receives.
 Read kiln/logs/kiln.log for "client Before wrap active" and "snapshot step".
 The full Map Key, Find, minimap, resources and dungeon interiors are outside
@@ -20,3 +20,10 @@ that step. Missing required signatures or capabilities disable the feature.
 To remove, close the client, disable or remove Worst Map from the test profile
 in the launcher, then restart. Optionally remove the ZIP import from the
 Library. No save edit, rollback patch or profile migration is required.
+
+For the passive diagnostic indicator, launch the test client with environment
+variable WORST_MAP_INDICATOR=1 (Steam launch option: WORST_MAP_INDICATOR=1 %command%).
+A cyan bar near the top left means a map frame passed the safety checks and
+visited the current session, even if there are zero drawable candidates.
+Remove the variable and restart to turn it off. Compare cumulative "render"
+lines before and after the map test. "draws" counts marker rectangle calls.

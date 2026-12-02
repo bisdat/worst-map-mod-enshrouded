@@ -8,6 +8,7 @@
 #include <tuple>
 
 namespace worst_map {
+enum class Visit { busy, session_mismatch, visited };
 using Guid = std::array<uint8_t, 16>;
 using Position = std::array<double, 3>;
 constexpr unsigned capacity = 4096;
@@ -132,9 +133,12 @@ public:
         return stats;
     }
     template<class Draw>
-    void visit(uint64_t generation, Draw draw) {
+    Visit visit(uint64_t generation, Draw draw) {
         std::unique_lock lock(publication, std::try_to_lock);
-        if (lock && generation && session == generation) draw(ready.data(), count);
+        if (!lock) return Visit::busy;
+        if (!generation || session != generation) return Visit::session_mismatch;
+        draw(ready.data(), count);
+        return Visit::visited;
     }
 };
 }

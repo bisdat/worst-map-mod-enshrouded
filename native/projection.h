@@ -3,7 +3,7 @@
 #include <cmath>
 
 namespace worst_map {
-// Pixel bounds include the entire 6px glyph, including the letterboxed clip.
+// Pixel bounds include the entire 14px glyph, including the letterboxed clip.
 inline bool project(const KilnMapView& v, float width, float height, double x, double z,
                     float& px, float& py) {
     if (!(x >= 0 && x <= v.world_width && z >= 0 && z <= v.world_depth &&
@@ -17,8 +17,8 @@ inline bool project(const KilnMapView& v, float width, float height, double x, d
     auto pixel_y = [&](double u) { return float((v.viewport_y + u * v.pixels_per_unit) * sy); };
     px = pixel_x(v.map_x + x / v.world_width * v.map_width);
     py = pixel_y(v.map_y + (1 - z / v.world_depth) * v.map_height);
-    return px >= 3 && px <= width - 3 && py >= 3 && py <= height - 3 &&
-           px >= pixel_x(v.clip_x) + 3 && px <= pixel_x(v.clip_x + v.clip_width) - 3 &&
-           py >= pixel_y(v.clip_y) + 3 && py <= pixel_y(v.clip_y + v.clip_height) - 3;
+    return px >= 7 && px <= width - 7 && py >= 7 && py <= height - 7 &&
+           px >= pixel_x(v.clip_x) + 7 && px <= pixel_x(v.clip_x + v.clip_width) - 7 &&
+           py >= pixel_y(v.clip_y) + 7 && py <= pixel_y(v.clip_y + v.clip_height) - 7;
 }
 }

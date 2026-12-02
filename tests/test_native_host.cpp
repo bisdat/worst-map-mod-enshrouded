@@ -5,6 +5,7 @@
 #include "services/kiln_hooks.h"
 #include "services/kiln_ui.h"
 #include "services/kiln_map.h"
+#include "services/kiln_render.h"
 #include "services/kiln_world.h"
 #include "profile.h"
 #include "../native/snapshot.h"
@@ -17,6 +18,7 @@ KilnApi api{};
 KilnCapsApi caps{};
 KilnHooksApi hooks{};
 KilnUiApi ui{};
+KilnRenderApi renderer{};
 KilnMapApi map{};
 KilnWorldApi world{};
 KilnWrapStageFn stage{};
@@ -26,6 +28,7 @@ KilnTickFn ticks[2]{};
 std::string_view mode;
 unsigned reads{}, rectangles{}, originals{}, wraps{}, entities{}, wanted{}, time_step{};
 bool open = true;
+unsigned screen_frame=9;
 uint32_t session = 3;
 uint8_t marker[40]{}, vis[24]{};
 int64_t transform[22]{};
@@ -52,6 +55,7 @@ void setup() {
     api.service = [](KilnStr n, unsigned) -> const void* {
         std::string_view name(n.ptr, n.len);
         if (name == KILN_WORLD_SERVICE) return &world;
+        if (name == KILN_RENDER_SERVICE) return &renderer;
         if (name == KILN_MAP_SERVICE) return &map;
         if (name == KILN_UI_SERVICE) return &ui;
         if (name == KILN_HOOKS_SERVICE) return &hooks;
@@ -82,12 +86,20 @@ void setup() {
     ui.subscribe_frame = [](KilnOwner, KilnUiFrameFn f, void*, KilnHandle* h) -> KilnResult {
         draw = f; *h = 4; return 0;
     };
-    ui.set_demand = [](unsigned demand) { wanted = demand; };
+    renderer.header = {sizeof(renderer),KILN_RENDER_VERSION};
+    renderer.acquire_frames = [](KilnOwner o,KilnHandle* h)->KilnResult {
+        assert(o==1 && !wanted);
+        if (mode=="demand") return KILN_ERR_UNAVAILABLE;
+        wanted=1; *h=77; return 0;
+    };
+    renderer.release = [](KilnHandle h)->KilnResult {
+        assert(h==77 && wanted); wanted=0; return 0;
+    };
     ui.draw_rect = [](float x, float y, float right, float bottom, unsigned, float, int) {
         assert((x+right)/2 == 50 && (y+bottom)/2 == 75); ++rectangles;
     };
     ui.screen = [](KilnUiScreen* o) -> KilnResult {
-        o->available = 1; o->frame = 9; o->ui_state = KILN_UI_STATE_PLAY; o->hud_screen = KILN_UI_HUD_MAP; return 0;
+        o->available = 1; o->frame = screen_frame; o->ui_state = KILN_UI_STATE_PLAY; o->hud_screen = KILN_UI_HUD_MAP; return 0;
     };
     map.view = [](KilnMapView* v) -> KilnResult {
         v->flags = open ? 7 : 0; v->frame = 9; v->session = session; v->hud_screen = KILN_UI_HUD_MAP;
@@ -175,8 +187,10 @@ int main(int argc, char** argv) {
     tick(); tick(); render();
     assert(originals == 2 && marker[0] == 1 && vis[0] == 0);
     if (mode == "contract" || mode == "refusal") { assert(!wraps && !reads && !rectangles); return 0; }
+    if (mode == "demand") { assert(!reads && !rectangles && !wanted); return 0; }
     if (mode == "layout" || mode == "budget") { assert(reads && !rectangles); return 0; }
     assert(mode == "normal" && wraps == 1 && reads && rectangles == 1 && wanted);
+    ++screen_frame; render(); assert(rectangles == 1); --screen_frame;
     open = false; render(); assert(rectangles == 1);
     open = true; vis[0] = 2; tick(); render(); assert(rectangles == 1);
     vis[0] = 0; tick(); render(); assert(rectangles == 2);
