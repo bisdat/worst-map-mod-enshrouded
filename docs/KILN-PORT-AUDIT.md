@@ -2,17 +2,17 @@
 
 ## Phase 1 disposition
 
-All four marker sites and the missing single-hint renderer have been independently identified on the installed client. The mod-owned compatibility scan verifies their control-flow and layout evidence offline. The proposed Phase 1 design uses one read-only Kiln Before wrap of the stock replication program and a Kiln-drawn presentation layer. A checked mid hook is the fallback. It avoids the four-site executable write transaction and keeps the game's discovery, quest and travel state on the vanilla path. Phase 1 runtime code and packaging are pending qualification of the capture scope, worker-to-UI handoff and presentation behavior. [Current disassembly, compatibility and hook design](KILN-CLIENT-RE.md)
+Phase 1 has an offline-qualified, installable client prototype for Steam 27063612 and Kiln dev.32.10. It uses the read-only replication Before wrap, a bounded worker-to-UI snapshot and a draw-only map overlay. Gameplay acceptance is pending. The historical dev.32.9 port assessment and legacy feature inventory follow below. [Current SDK identity, architecture, regression results, package and gameplay checklist](KILN-PHASE1.md)
 
 The legacy changes operate on stock marker replication and marker-type lookup. Kiln's public map services cover mod-created markers and the map viewport. The pinned loader and legacy dependency findings below remain the baseline for deferred features.
 
-## Revisions and environment
+## Revisions and environment of the initial audit
 
 | Item | Verified value |
 | --- | --- |
 | Original mod | `bisdat/worst-map-mod-enshrouded` commit `0726c5a98d9cb3036b09de7a60bc62775161f6bf` (`main`, v1.3.58). The manifest credits GreeneyeDS and the MIT licence credits Greeneye0. |
 | Installed runtime | Client log reports `0.2.0-dev.32.9+20261202.2c4466f`. Its capability snapshot from an earlier launch reports hooks enabled, `kiln.hooks` v2, `kiln.gate` v1 and both `hooks.read_original` and `hooks.code_state` available. |
-| Kiln source and SDK | Latest SDK-bearing release `v0.2.0-dev.32.9`, commit `2c4466f6feb5c60e31b57684261ccba2e77f8096`. The temporary SDK download was verified against release `SHA256SUMS` (`Kiln.Sdk.0.2.0-dev.32.9.nupkg`, SHA-256 `597a015f5633c329f2c2fdfbd1303e5bb61a1c9c6fc81a79f1254b9fbbd41d74`). The native, root API, hooks, Gate, render and UI headers matched the release source byte for byte. Native and root ABI are v1. The installed documentation MCP reports dev.32 / managed API 0.2.33. |
+| Kiln source and SDK | SDK-bearing release used for the initial audit `v0.2.0-dev.32.9`, commit `2c4466f6feb5c60e31b57684261ccba2e77f8096`. The temporary SDK download was verified against release `SHA256SUMS` (`Kiln.Sdk.0.2.0-dev.32.9.nupkg`, SHA-256 `597a015f5633c329f2c2fdfbd1303e5bb61a1c9c6fc81a79f1254b9fbbd41d74`). The native, root API, hooks, Gate, render and UI headers matched the release source byte for byte. Native and root ABI are v1. The installed documentation MCP reports dev.32 / managed API 0.2.33. |
 | Game | Steam client app `1203620`, installed build `27063612`, Windows x64 PE, SHA-256 `20f1d447dffba3f027295ce8923296305b3ca7cd3db7e582c6030b958c306e9d`. Kiln's installed log reports the same hash. |
 | Build environment | Existing Fedora 44 Distrobox `kiln-build` (confirmed in `/run/.containerenv`). Windows x64 cross-build tools already available: clang-cl/lld-link 22.1.8, llvm-rc, CMake, Ninja and the cargo-xwin Windows SDK/static MSVC CRT cache. |
 

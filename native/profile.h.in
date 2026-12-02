@@ -1,0 +1,6 @@
+#pragma once
+constexpr char runtime_version[] = "@runtime_version@";
+constexpr char client_hash[] = "@sha@";
+struct Anchor { const char* name; const char* pattern; uintptr_t rva; };
+constexpr Anchor replication[] = {
+@anchors@};

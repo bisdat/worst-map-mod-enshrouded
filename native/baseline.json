@@ -1,0 +1,14 @@
+{
+  "schema": "kiln-sdk-identity-v1",
+  "version": "0.2.0-dev.32.10",
+  "release_target": "81c413cf289ea46551a58568d5f09682e2bbcc49",
+  "official_assets_sha256": {
+    "Kiln.Api.0.2.0-dev.32.10.nupkg": "9b162fdf32fe2ed9833442c4d3e006d13f8b1f0dbde91bcb30de95d3ef30ea37",
+    "Kiln.Sdk.0.2.0-dev.32.10.nupkg": "7cbbf5fd3f80bcfbce3c96ce5806cc7a5b39dd729ca387b371956b8e821d4804"
+  },
+  "sdk_fingerprint": "005542569e927c682db3d30882c48845521b938bd77a247503b05a6f802bdb9d",
+  "runtime": "0.2.0-dev.32.10+20261202.81c413c",
+  "runtime_sha256": "b559c979b631f0199cc86c2bd435a77e9321169e233c7600b9194bc04721315c",
+  "mod_api": "0.2.38",
+  "native_abi": 1
+}

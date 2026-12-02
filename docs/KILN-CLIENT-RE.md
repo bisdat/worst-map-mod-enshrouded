@@ -1,6 +1,6 @@
 # Client marker and hint compatibility
 
-The current client contains equivalents for all four original marker sites and the missing hint renderer. The old four-write transaction is unnecessary for a presentation-only design. The preferred candidate is a Kiln-owned Before wrap around the named replication program, with read-only capture followed by a mod-owned drawing layer. The checked replication-loop mid hook remains a fallback. The static evidence establishes the capture point and candidate fields. World ownership, the handoff from chunk workers to the client UI, the drawing layer and gameplay behavior still need validation. Runtime activation is disabled and there is no installable package.
+The current client contains equivalents for all four original marker sites and the missing hint renderer. The old four-write transaction is unnecessary for a presentation-only design. The preferred candidate is a Kiln-owned Before wrap around the named replication program, with read-only capture followed by a mod-owned drawing layer. The checked replication-loop mid hook remains a fallback. The static evidence establishes the capture point and candidate fields. World ownership, the handoff from chunk workers to the client UI, the drawing layer and gameplay behavior still need validation. These observations describe the pre-implementation investigation. The dev.32.10 review package implements the Before observer and draw layer. [Prototype and current qualification](KILN-PHASE1.md)
 
 ## Build and method
 

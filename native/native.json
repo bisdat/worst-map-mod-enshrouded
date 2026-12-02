@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "worst-map-native",
+  "name": "Worst Map (native marker prototype)",
+  "version": "1.4.0-alpha.1",
+  "license": "MIT",
+  "side": "client",
+  "clients": "none",
+  "gate": 1,
+  "dlls": ["WorstMap.dll"],
+  "phase": "boot",
+  "init": "kiln_native_init",
+  "kiln": "=0.2.0-dev.32.10",
+  "builds": ["20f1d447dffba3f027295ce8923296305b3ca7cd3db7e582c6030b958c306e9d"]
+}

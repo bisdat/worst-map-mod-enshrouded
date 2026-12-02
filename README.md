@@ -1,5 +1,7 @@
 # In Game Map Markers and Mini Map — The Worst Map Mod (Enshrouded)
 
+This feature branch includes the independently maintained Kiln-native marker prototype for Kiln dev.32.10. The screenshots and feature descriptions below cover the legacy mod. [Native prototype, build and gameplay checklist](docs/KILN-PHASE1.md)
+
 ![The Worst Map Mod](dist/nexus/images/00-header.jpg)
 
 ![The world map with every marker and the Map Key & Filters panel](dist/nexus/images/01-full-map.jpg)
