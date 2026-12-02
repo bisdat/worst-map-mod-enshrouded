@@ -18,7 +18,57 @@ static Row make(unsigned id, Guid type, unsigned visibility, double x = 1) {
     return row;
 }
 
+static void live_coordinates() {
+    // Geometry from the last alpha.3 OPEN record. The cursor pairs below are
+    // constructed independent landmarks because alpha.3 did not log either cursor.
+    KilnMapView v{};
+    v.map_x=-1990.77f; v.map_y=-2698.77f; v.zoom=.4f;
+    v.map_width=v.map_height=4096;
+    v.world_width=v.world_depth=10240;
+    v.viewport_width=2560; v.viewport_height=1440;
+    v.canvas_width=1920; v.canvas_height=1080;
+    v.pixels_per_unit=4.f/3;
+    assert(map_interior(v,{0,.8f,1920,1080}));
+    auto m=pixel_mapping(v,2560,1440);
+    v.cursor_x=7376.925f; v.cursor_z=2143.075f;
+    auto at=[&](float x,float y){ return compare_cursor(v,m,x,y,true); };
+    auto c=at(1280,720);
+    assert(c.issues==0 && std::abs(c.px-1280)<.001f && std::abs(c.py-720)<.001f);
+    assert(std::abs(c.clip.left-1024)<.001 && std::abs(c.clip.top-577.0667)<.001);
+    assert(at(1284,720).issues==disagreement_x && at(1280,716).issues==disagreement_y);
+    assert(at(960,540).issues==(disagreement_x|disagreement_y)); // erroneous second UI conversion
+    assert(at(3000,720).issues==(disagreement_x|outside_viewport));
+    v.cursor_x+=500; // east 500 m = 200 UI units, outside the middle fifth
+    assert(at(1546.67f,720).issues==outside_panel);
+    v.cursor_x=0;
+    assert(at(1280,720).issues==(outside_viewport|outside_panel|disagreement_x));
+    v.cursor_x=7376.925f; v.cursor_z+=150;
+    assert(at(1280,640).issues==0); // north 150 m = 80 px up
+    v.cursor_z=-1; assert(at(1280,720).issues==bad_world);
+    v.cursor_z=NAN; assert(at(1280,720).issues==bad_world);
+    v.cursor_z=2143.075f; v.map_width=INFINITY; assert(at(1280,720).issues==bad_projection);
+    v.map_width=4096; assert(compare_cursor(v,{},1280,720,true).issues==bad_projection);
+    v.viewport_x=80; v.viewport_y=45; v.viewport_width=2400; v.viewport_height=1350;
+    auto letterbox=pixel_mapping(v,1920,1080);
+    assert(compare_cursor(v,letterbox,1020,573.75,true).issues==0);
+    assert(letterbox.viewport.left==60 && letterbox.viewport.top==33.75f);
+
+    std::array<MapPanel,4> controls{{{0,0,900,100},{740,200,60,600},{1130,300,280,480},{0,890,1920,190}}};
+    auto region=center_region(c.clip,1280,720,m,controls);
+    assert(std::abs(region.left-m.x(800))<.001f && std::abs(region.right-m.x(1130))<.001f);
+    assert(center_patch(v,m,region,1280,720));
+    float px{},py{};
+    assert(project(v,2560,1440,v.cursor_x,v.cursor_z,px,py));
+    v.map_x+=15; assert(!project(v,2560,1440,v.cursor_x,v.cursor_z,px,py));
+    controls[1]={950,500,50,100}; assert(!center_region(c.clip,1280,720,m,controls).valid());
+    controls[1]={950,555,20,10}; // center free, glyph patch just touches control at 740
+    assert(center_region(c.clip,1280,720,m,controls).contains(1280,720,20));
+    controls[1].y=554; assert(!center_region(c.clip,1280,720,m,controls).contains(1280,720,20));
+    controls[1]={}; assert(!center_region(c.clip,1280,720,m,controls).valid());
+}
+
 int main() {
+    live_coordinates();
     Snapshots store;
     store.invalidate(1);
     store.begin();

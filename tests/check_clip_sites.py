@@ -40,6 +40,32 @@ def verify(path):
     assert image.text.count(bytes.fromhex(site)) == 1
     for rva, size in [(0x155c2cc, 400), (0x155a4c0, 200)]:
         assert struct.unpack("<f", image.read_rdata(image.base+rva, 4))[0] == size
+    # Cursor branch, axis orientation, scale, current-build pan and view pointer.
+    code(0xc436a1, "f3 41 0f 10 75 28 f3 41 0f 10 7d 2c")
+    code(0xc436f7, "f3 41 0f 5c 45 3c")
+    code(0xc43576, "f3 45 0f 59 6d 38")
+    code(0xc4358b, "f3 45 0f 59 5d 3c")
+    code(0xc43619, "f3 41 0f 10 85 d0 01 00 00")
+    # Map control measurements. Verify each runtime scan, argument/rectangle
+    # provenance and its supporting layout call against the actual disk image.
+    for addr, expected in [
+        (0xc3bb09,"48 8D 4C 24 60 0F 10 30 0F C6 F6 AA"),
+        (0xc3f9e0,"41 0F 10 16 48 8D 95 B0 00 00 00 41 B1 01"),
+        (0xc3e52f,"41 0F 10 1E 45 33 C9 48 8D 55 40 41 0F 28 D7"),
+        (0xc3e1c8,"4C 8D 8D 28 06 00 00 48 8D 55 18 48 8D 8D A0 00 00 00")]:
+        code(addr, expected)
+        assert image.text.count(bytes.fromhex(expected)) == 1, hex(addr)
+    for addr, target in [(0xc3bafa,0xd10a60),(0xc3bb04,0x11e5c50),
+                         (0xc3bb1d,0xc3f740),(0xc3bb25,0xc3e2c0),(0xc3bbc8,0xc3d810),
+                         (0xc3fa51,0xce9540),(0xc3e58e,0xce9540),
+                         (0xc3e0f4,0x11e5c50),(0xc3e1da,0xa4f370)]:
+        call(addr,target)
+    for addr, name in [(0x1dccd28,b"doWorldStats"),(0x1dccdd8,b"doMapMarkerFiltering"),
+                       (0x1dcce28,b"bottomControlHints")]:
+        assert image.read_rdata(image.base+addr,len(name)+1) == name+b"\0"
+    for addr, value in [(0x14035fc,30),(0x1405288,60)]:
+        assert struct.unpack("<f",image.read_rdata(image.base+addr,4))[0] == value
+    print("Verified cursor mapping and four unique read-only map control sites on 27063612")
     print("Verified centering, canvas, node layout and unique vignette observer on 27063612")
 
 

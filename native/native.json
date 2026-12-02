@@ -2,7 +2,7 @@
   "format": 1,
   "id": "worst-map-native",
   "name": "Worst Map (native marker prototype)",
-  "version": "1.4.0-alpha.3",
+  "version": "1.4.0-alpha.4",
   "license": "MIT",
   "side": "client",
   "clients": "none",

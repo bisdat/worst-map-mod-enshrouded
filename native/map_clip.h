@@ -1,5 +1,6 @@
 #pragma once
-#include "services/kiln_map.h"
+#include "projection.h"
+#include <array>
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +22,49 @@ inline bool map_interior(KilnMapView& v, MapPanel p) {
     float bottom = std::min({p.y+p.h-dy, v.map_y+v.map_height, v.viewport_height/v.pixels_per_unit});
     if (!(right > left && bottom > top)) return false;
     v.clip_x=left; v.clip_y=top; v.clip_width=right-left; v.clip_height=bottom-top;
+    return true;
+}
+
+// Candidate region containing the display center. Every cut only shrinks it.
+// Treat absent/invalid measurements and a covered center as unavailable.
+inline PixelBounds center_region(PixelBounds region, float cx, float cy, const MapPixels& m,
+                                 const std::array<MapPanel,4>& controls) {
+    if (!m.valid() || !region.valid()) return {};
+    region = {std::max(region.left,m.viewport.left),std::max(region.top,m.viewport.top),
+              std::min(region.right,m.viewport.right),std::min(region.bottom,m.viewport.bottom)};
+    if (!region.contains(cx,cy)) return {};
+    for (auto c : controls) {
+        auto b = m.bounds(c.x,c.y,c.w,c.h);
+        if (!b.valid()) return {};
+        if (b.right <= region.left || b.left >= region.right ||
+            b.bottom <= region.top || b.top >= region.bottom) continue;
+        // Keep the largest rectangle on one side of this control that still
+        // contains the center. Touching a control edge cannot admit a glyph.
+        std::array<PixelBounds,4> options{region,region,region,region};
+        options[0].right = b.left;
+        options[1].left = b.right;
+        options[2].bottom = b.top;
+        options[3].top = b.bottom;
+        float best = 0;
+        for (auto option : options) {
+            float area = (option.right-option.left)*(option.bottom-option.top);
+            if (option.contains(cx,cy) && area > best) {
+                best = area;
+                region = option;
+            }
+        }
+        if (!best) return {};
+    }
+    return region;
+}
+
+// Require the complete visually confirmed center patch inside the measured region.
+inline bool center_patch(KilnMapView& v, const MapPixels& m, PixelBounds region, float cx, float cy) {
+    if (!region.contains(cx,cy,20)) return false;
+    v.clip_x = (cx-20-m.x_offset)/m.x_scale;
+    v.clip_y = (cy-20-m.y_offset)/m.y_scale;
+    v.clip_width = 40/m.x_scale;
+    v.clip_height = 40/m.y_scale;
     return true;
 }
 }

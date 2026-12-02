@@ -1,8 +1,8 @@
-Worst Map native marker prototype 1.4.0-alpha.3
+Worst Map native marker prototype 1.4.0-alpha.4
 
 For Enshrouded Windows x64 client, Steam build 27063612, with Kiln
 0.2.0-dev.32.10 (Mod API 0.2.38). Offline-qualified review build.
-Gameplay, including multiplayer and Proton map alignment, awaits testing.
+Alpha.4 map alignment, control rectangles and multiplayer await gameplay testing.
 
 Close the client. Compare the ZIP SHA-256 with the accompanying SHA256SUMS.
 Import the ZIP into the Kiln launcher's Library, add Worst Map to a separate
@@ -21,15 +21,25 @@ To remove, close the client, disable or remove Worst Map from the test profile
 in the launcher, then restart. Optionally remove the ZIP import from the
 Library. No save edit, rollback patch or profile migration is required.
 
-For the direct-map diagnostic launch with these Steam options:
-WORST_MAP_INDICATOR=1 WORST_MAP_SYNTHETIC=1 %command%
+For the center diagnostic use these Steam launch options:
+WORST_MAP_INDICATOR=1 WORST_MAP_CENTER_TEST=1 %command%
 
-The cyan edge bar confirms map dispatch before clip selection. On the direct M
-map place the mouse on clear ground near screen centre. Verify a 46-by-46
-pixel patch around it is clear, then hold Shift with all mouse buttons up.
-The magenta plus is a synthetic world coordinate fixed until the map closes.
-Release Shift before crossing a control. The fallback admits whole glyphs
-only in a 40-pixel square at the corroborated cursor inside the measured map
-panel. WORST_MAP_CLIP_PROBE=1 enables the same test without the plus.
-Native CLIP, if available, uses the regular projection path.
-Remove these options and restart to disable test mode.
+Open the direct M map with the mouse. Leave Shift up initially. Check the log
+for four installed center controls, layout_ready and region_px. The cyan bar
+confirms the map callback. Pan to visibly clear ground at the exact display
+center. With a clear 40 x 40 pixel square there and the mouse buttons up,
+hold Shift. Look for the magenta plus at the center. Move the pointer to
+another spot inside the window. A stationary plus establishes that the test
+is independent of cursor agreement. Release Shift before opening controls.
+Reacquire after a small pan. The plus follows the original world position
+and disappears if its glyph leaves the center square. Reopen the map to
+choose a new landmark. This mode draws only the synthetic map symbol.
+
+For the separate cursor test use WORST_MAP_SYNTHETIC=1 in place of
+WORST_MAP_CENTER_TEST=1. On clear ground in the middle fifth, verify a
+46 x 46 pixel area around the pointer and hold Shift. Check the cursor
+sample, issue counters, fallback and synthetic_draws. WORST_MAP_CLIP_PROBE=1
+runs the cursor test with the ordinary candidate symbols only. Center mode
+takes precedence when combined with either option. Remove the environment
+options and restart for normal operation. On a map with flags 0xD normal
+operation suppresses gold glyphs pending a qualified automatic clip.

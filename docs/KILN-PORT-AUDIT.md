@@ -4,6 +4,8 @@
 
 Phase 1 has an offline-qualified, installable client prototype for Steam 27063612 and Kiln dev.32.10. It uses the read-only replication Before wrap, a bounded worker-to-UI snapshot and a draw-only map overlay. Gameplay acceptance is pending. The historical dev.32.9 port assessment and legacy feature inventory follow below. [Current SDK identity, architecture, regression results, package and gameplay checklist](KILN-PHASE1.md)
 
+The alpha.3 Proton session confirmed native overlay dispatch and the vignette observer. Alpha.4 measures the layout used by four foreground map controls, records paired cursor coordinates, and supplies a fixed-center synthetic qualification mode. Unattended gold rendering on a missing-CLIP view still requires evidence of complete foreground coverage. [Alpha.4 evidence, regression results and gameplay checklist](KILN-COORDINATES.md)
+
 The legacy changes operate on stock marker replication and marker-type lookup. Kiln's public map services cover mod-created markers and the map viewport. The pinned loader and legacy dependency findings below remain the baseline for deferred features.
 
 ## Revisions and environment of the initial audit

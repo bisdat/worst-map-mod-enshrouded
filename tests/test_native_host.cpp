@@ -10,8 +10,10 @@
 #include "profile.h"
 #include "../native/snapshot.h"
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <string_view>
+#include <string>
 extern "C" __declspec(dllimport) int KILN_CALL kiln_native_init(const KilnNativeContext*);
 namespace {
 KilnApi api{};
@@ -32,6 +34,11 @@ unsigned cyan{}, crosses{};
 KilnMidFn observe{};
 KilnUiTickFn finish{};
 float mouse_x=50;
+bool center_mode() { return mode=="center" || mode=="control_refused"; }
+constexpr uintptr_t control_rvas[]{0xc3bb09,0xc3f9e0,0xc3e52f,0xc3e1c8};
+struct ControlCallback { KilnMidFn fn{}; void* user{}; } controls[4];
+bool occluded{}, no_cursor{}, narrow_native_clip{};
+std::string log_text;
 
 unsigned screen_frame=9;
 uint32_t session = 3;
@@ -48,7 +55,7 @@ void setup() {
     world.header = {sizeof(world), KILN_WORLD_VERSION};
     api.size = sizeof(api);
     api.abi_version = KILN_ABI_VERSION;
-    api.log = [](KilnOwner, int, KilnStr line) { std::printf("%.*s\n", int(line.len), line.ptr); };
+    api.log = [](KilnOwner, int, KilnStr line) { log_text.append(line.ptr,line.len).push_back('\n'); std::printf("%.*s\n", int(line.len), line.ptr); };
     api.build_info = [](KilnBuildInfo* b) -> KilnResult {
         b->kiln_version = s(mode == "runtime" ? "0.2.0-dev.32.9" : runtime_version);
         b->side = KILN_SIDE_CLIENT;
@@ -76,15 +83,33 @@ void setup() {
             *address = uintptr_t(GetModuleHandleW(nullptr)) + anchor.rva + (mode == "signature");
             return 0;
         }
-        if (mode=="clip" && std::string_view(pattern.ptr,pattern.len).starts_with("0F 10 00")) {
+        if ((mode=="clip" || center_mode()) && std::string_view(pattern.ptr,pattern.len).starts_with("0F 10 00")) {
             *n=1; *address=uintptr_t(GetModuleHandleW(nullptr))+0xc3b764; return 0;
+        }
+        if (center_mode()) {
+            const char* starts[]{"48 8D 4C","41 0F 10 16","41 0F 10 1E","4C 8D 8D"};
+            for (unsigned i=0;i<4;++i) if (std::string_view(pattern.ptr,pattern.len).starts_with(starts[i])) {
+                *n=1; *address=uintptr_t(GetModuleHandleW(nullptr))+control_rvas[i];
+                if (mode=="control_refused" && i==2) ++*address;
+                return 0;
+            }
         }
         return KILN_ERR_NOT_FOUND;
     };
-    hooks.mid2_checked=[](KilnOwner,uintptr_t,const KilnHookOrder*,KilnMidFn fn,void*,KilnHandle* h,unsigned*)->KilnResult {
-        observe=fn; *h=20; return 0;
+    hooks.mid2_checked=[](KilnOwner,uintptr_t site,const KilnHookOrder*,KilnMidFn fn,void* user,KilnHandle* h,unsigned*)->KilnResult {
+        auto rva=site-uintptr_t(GetModuleHandleW(nullptr));
+        for (unsigned i=0;i<4;++i) if (rva==control_rvas[i]) {
+            controls[i]={fn,user}; *h=21+i; return 0;
+        }
+        assert(rva==0xc3b764); observe=fn; *h=20; return 0;
     };
     hooks.read=[](uintptr_t addr,void* out,size_t n)->KilnResult {
+        if (center_mode() && n==16) {
+            if (addr==0x1018) addr=5;
+            const float boxes[][4]={{0,.8f,1920,1080},{0,0,800,100},{0,250,200,500},
+                                    {1600,300,240,420},{0,900,1920,180},{930,500,100,100}};
+            if (addr>=1 && addr<=5) { std::memcpy(out,boxes[occluded && addr==3 ? 5 : addr-1],n); return 0; }
+        }
         if (addr==1 && n==16) { float r[]={0,0,1000,1000}; std::memcpy(out,r,n); return 0; }
         if (addr==2+0xf8 || addr==2+0x542e8) { std::memset(out,0,n); return 0; }
         return KILN_ERR_NOT_FOUND;
@@ -116,7 +141,8 @@ void setup() {
     };
     ui.draw_rect = [](float x, float y, float right, float bottom, unsigned color, float, int) {
         if(color==0x00ffffff) { ++cyan; return; }
-        if(color==0xff40ffff) { assert((x+right)/2==50 && (y+bottom)/2==50); ++crosses; return; }
+        if(color==0xff40ffff) { assert(std::abs((x+right)/2-(center_mode()?1280:50))<.001f &&
+                                      std::abs((y+bottom)/2-(center_mode()?720:50))<.001f); ++crosses; return; }
         assert((x+right)/2 == 50 && (y+bottom)/2 == 75); ++rectangles;
     };
     ui.popups = [](KilnUiPopups* p)->KilnResult { p->frame=screen_frame; p->available=1; p->flags=popup; return 0; };
@@ -128,6 +154,15 @@ void setup() {
         v->world_width = v->world_depth = v->map_width = v->map_height = 100;
         v->viewport_width = v->viewport_height = v->clip_width = v->clip_height = 100;
         v->pixels_per_unit = 1;
+        if (center_mode()) {
+            v->flags=open ? (no_cursor ? 5 : 13) : 0;
+            v->clip_width=v->clip_height=0;
+            if (narrow_native_clip) { v->flags |= 2; v->clip_width=v->clip_height=60; }
+            v->world_width=v->world_depth=10240; v->zoom=.4f;
+            v->map_x=-1990.77f; v->map_y=-2698.77f; v->map_width=v->map_height=4096;
+            v->canvas_width=1920; v->canvas_height=1080; v->viewport_width=2560; v->viewport_height=1440;
+            v->pixels_per_unit=4.f/3; v->cursor_x=7376.925f; v->cursor_z=2143.075f;
+        }
         if (mode=="clip") {
             v->flags=open ? 13 : 0;
             v->viewport_width=v->viewport_height=v->map_width=v->map_height=v->canvas_width=v->canvas_height=1000;
@@ -190,8 +225,22 @@ void tick() {
     ticks[1](&t,nullptr);
 }
 void render() {
-    KilnUiFrame f{sizeof(f),100,100}; draw(&f,nullptr);
+    KilnUiFrame f{sizeof(f),100,100};
+    if (center_mode()) { f.width=2560; f.height=1440; f.dpi_scale=1.5f; }
+    draw(&f,nullptr);
 }
+void collect_controls(unsigned mask=15) {
+    KilnRegisters regs{}; regs.rax=1; regs.rdi=2;
+    observe(&regs,nullptr);
+    for (unsigned i=0;i<4;++i) if ((mask & (1u<<i)) && controls[i].fn) {
+        regs.rax=regs.r14=i+2;
+        // Use a real nonzero mock base for the hints stack local.
+        regs.rbp=0x1000;
+        controls[i].fn(&regs,controls[i].user);
+    }
+    KilnUiScreen sc{sizeof(sc)}; ui.screen(&sc); finish(&sc,nullptr);
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -202,6 +251,10 @@ int main(int argc, char** argv) {
     if(mode=="clip") {
         SetEnvironmentVariableA("WORST_MAP_INDICATOR","1");
         SetEnvironmentVariableA("WORST_MAP_SYNTHETIC","1");
+        vis[0]=2;
+    }
+    if (center_mode()) {
+        SetEnvironmentVariableA("WORST_MAP_CENTER_TEST","1");
         vis[0]=2;
     }
     int rc = kiln_native_init(&context);
@@ -218,6 +271,27 @@ int main(int argc, char** argv) {
     transform[0] = int64_t(50)<<32; transform[2] = int64_t(25)<<32;
     event(KILN_WORLD_STARTED); render(); assert(!rectangles && !wanted);
     tick(); tick(); render();
+    if (center_mode()) {
+        assert(observe && finish && !crosses && !rectangles);
+        mouse_x=100; // actual pointer (100,50) disagrees on both axes
+        collect_controls(); render(); assert(!crosses); // no Shift, automatic layout still audited
+        shift=true;
+        collect_controls(7); render(); assert(!crosses);
+        occluded=true; collect_controls(); render(); assert(!crosses); occluded=false;
+        collect_controls(); render();
+        if (mode=="control_refused") { assert(!crosses); event(KILN_WORLD_STOPPING); return 0; }
+        assert(crosses==2 && !rectangles);
+        no_cursor=true; render(); assert(crosses==4);
+        popup=true; render(); assert(crosses==4); popup=false;
+        ++screen_frame; render(); assert(crosses==4); --screen_frame;
+        narrow_native_clip=true; render(); assert(crosses==4); narrow_native_clip=false;
+        shift=false; render(); assert(crosses==4);
+        shift=true; event(KILN_WORLD_STOPPING); render(); assert(crosses==4 && !wanted);
+        assert(std::string_view(log_text).find("outside_viewport=0 outside_panel=0 horizontal=3 vertical=3")!=std::string_view::npos);
+        assert(std::string_view(log_text).find("layout_ready=4 layout_missing=1 layout_blocked=2 admitted=2")!=std::string_view::npos);
+        assert(std::string_view(log_text).find("projected=1280.00,720.00 pointer=100.00,50.00 delta=1180.00,670.00")!=std::string_view::npos);
+        return 0;
+    }
     if (mode=="clip") {
         assert(cyan==1 && !crosses && observe && finish && !rectangles);
         KilnRegisters regs{}; regs.rax=1; regs.rdi=2;

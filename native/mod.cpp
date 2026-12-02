@@ -26,7 +26,7 @@ const KilnMapApi* map{};
 const KilnUiApi* ui{};
 const KilnRenderApi* renderer{};
 KilnHandle frame_handle{};
-bool indicator{}, synthetic{}, clip_probe{};
+bool indicator{}, synthetic{}, clip_probe{}, center_test{};
 std::atomic<bool> drawing_active{};
 Snapshots snapshots;
 std::atomic<bool> initialized{};
@@ -216,6 +216,8 @@ const KilnHooksApi* clip_hooks{};
 struct PanelObservation {
     MapPanel panel{};
     uint64_t generation{}, frame{};
+    std::array<MapPanel,4> controls{};
+    unsigned seen{};
 };
 thread_local PanelObservation pending_panel;
 PanelObservation completed_panel;
@@ -244,18 +246,54 @@ void KILN_CALL complete_panel(const KilnUiScreen* screen, void*) {
     completed_panel = sample;
 }
 
-bool install_panel(const KilnHooksApi* hooks, uintptr_t base) {
+enum class Control { stats, locator, filter, hints };
+struct ControlSite { Control kind; uintptr_t rva; const char* signature; };
+ControlSite control_sites[] = {
+    {Control::stats,   0xc3bb09, "48 8D 4C 24 60 0F 10 30 0F C6 F6 AA"},
+    {Control::locator, 0xc3f9e0, "41 0F 10 16 48 8D 95 B0 00 00 00 41 B1 01"},
+    {Control::filter,  0xc3e52f, "41 0F 10 1E 45 33 C9 48 8D 55 40 41 0F 28 D7"},
+    {Control::hints,   0xc3e1c8, "4C 8D 8D 28 06 00 00 48 8D 55 18 48 8D 8D A0 00 00 00"}
+};
+
+void KILN_CALL observe_control(KilnRegisters* regs, void* user) {
+    if (!initialized || !regs || !pending_panel.generation) return;
+    auto kind = static_cast<const ControlSite*>(user)->kind;
+    unsigned index = static_cast<unsigned>(kind);
+    uintptr_t address = regs->r14;
+    if (kind == Control::stats) address = regs->rax;
+    if (kind == Control::hints) address = regs->rbp ? regs->rbp+0x18 : 0;
+    MapPanel c{};
+    bool ok = address && !clip_hooks->read(address,&c,sizeof c) &&
+              std::isfinite(c.x) && std::isfinite(c.y) && c.w > 0 && c.h > 0 &&
+              std::isfinite(c.w) && std::isfinite(c.h);
+    if (ok && (kind == Control::filter || kind == Control::locator)) {
+        // The game pads these two rectangles by 30 UI units on each side.
+        c.x -= 30; c.y -= 30; c.w += 60; c.h += 60;
+    }
+    // Multiple observations for one group are ambiguous. Fail closed for this pass.
+    if (!ok || (pending_panel.seen & (1u<<index))) c = {};
+    pending_panel.controls[index] = c;
+    pending_panel.seen |= 1u<<index;
+}
+
+bool checked_mid(const KilnHooksApi* hooks, uintptr_t base, uintptr_t rva, const char* signature,
+                 const char* name, KilnMidFn fn, void* user) {
     uintptr_t site{};
     uint32_t hits{}, state{}, unchecked{};
     uint64_t generation{};
-    KilnHandle tick{}, mid{};
-    KilnHookOrder order{sizeof(order),0,str("worst-map/vignette")};
+    KilnHandle mid{};
+    KilnHookOrder order{sizeof(order),0,str(name)};
+    return !hooks->scan(str(signature), &site, 1, &hits) && hits == 1 && site == base+rva &&
+           !hooks->code_state(site,(std::strlen(signature)+1)/3,&state,&generation) && state == KILN_CODE_ORIGINAL &&
+           !hooks->mid2_checked(owner,site,&order,fn,user,&mid,&unchecked) && mid;
+}
+
+bool install_panel(const KilnHooksApi* hooks, uintptr_t base) {
+    KilnHandle tick{};
     clip_hooks = hooks;
     return hooks->mid2_checked && hooks->read && ui->subscribe_ui_tick && ui->popups &&
-           !hooks->scan(str(vignette_signature), &site, 1, &hits) && hits == 1 && site == base+vignette_rva &&
-           !hooks->code_state(site, sizeof(vignette_signature)/3, &state, &generation) &&
-           state == KILN_CODE_ORIGINAL && !ui->subscribe_ui_tick(owner, complete_panel, nullptr, &tick) && tick &&
-           !hooks->mid2_checked(owner, site, &order, observe_panel, nullptr, &mid, &unchecked) && mid;
+           !ui->subscribe_ui_tick(owner,complete_panel,nullptr,&tick) && tick &&
+           checked_mid(hooks,base,vignette_rva,vignette_signature,"worst-map/vignette",observe_panel,nullptr);
 }
 
 // Kiln serializes calls to each frame subscription. Post copies completed telemetry
@@ -264,11 +302,17 @@ struct RenderStats {
     unsigned long long frames{}, invalid{}, menu{}, view_error{}, closed{}, open{}, clip{}, pixels{},
         no_frame{}, stale{}, hud{}, screen_error{}, unavailable{}, play{}, frame_skew{}, hud_skew{},
         session_miss{}, busy{}, visits{}, attempts{}, projection{}, clipped{}, draws{}, native_clip{}, fallback{}, synthetic_draws{}, covered{}, no_panel{}, unconfirmed{}, cursor_miss{};
+    unsigned long long paired{}, cursor_checks{}, reasons[6]{}, layout_ready{}, layout_missing{}, layout_blocked{}, center_admitted{};
+    CursorSample cursor_samples[3]{}; // latest confirmed failure, confirmed success, passive pair
+    std::array<MapPanel,4> controls{};
+    PixelBounds region{};
+    unsigned control_mask{};
+    uint64_t layout_frame{}, layout_session{};
     MapPanel observed{};
     KilnMapView last_open{}, valid{};
     KilnUiScreen screen{};
     uint64_t overlay_frame{}, active_session{};
-    float width{}, height{};
+    float width{}, height{}, dpi{};
     double test_x{},test_z{};
     float test_px{},test_py{};
     struct Sample { double x,z; float px,py; int result; };
@@ -285,15 +329,94 @@ void render_report() {
     report("clip native=%llu fallback=%llu popup_or_capture=%llu synthetic_draws=%llu",d.native_clip,d.fallback,d.covered,d.synthetic_draws);
     report("probe no_panel=%llu unconfirmed=%llu cursor_miss=%llu last panel=%.1f,%.1f %.1fx%.1f",
            d.no_panel,d.unconfirmed,d.cursor_miss,d.observed.x,d.observed.y,d.observed.w,d.observed.h);
+    report("cursor pairs=%llu confirmed_checks=%llu invalid_world=%llu invalid_projection=%llu outside_viewport=%llu outside_panel=%llu horizontal=%llu vertical=%llu",
+        d.paired,d.cursor_checks,d.reasons[0],d.reasons[1],d.reasons[2],d.reasons[3],d.reasons[4],d.reasons[5]);
+    for (const auto& c : d.cursor_samples) {
+        if (!c.frame) continue;
+        report("cursor sample frame=%llu session=%llu shift=%u issues=0x%x world=%.2f,%.2f projected=%.2f,%.2f pointer=%.2f,%.2f delta=%.2f,%.2f central_px=%.1f,%.1f..%.1f,%.1f viewport_px=%.1f,%.1f..%.1f,%.1f",
+               c.frame,c.session,unsigned(c.shift),c.issues,c.wx,c.wz,c.px,c.py,c.mouse_x,c.mouse_y,c.px-c.mouse_x,c.py-c.mouse_y,
+               c.clip.left,c.clip.top,c.clip.right,c.clip.bottom,c.viewport.left,c.viewport.top,c.viewport.right,c.viewport.bottom);
+    }
+    if (center_test) {
+        report("center layout_ready=%llu layout_missing=%llu layout_blocked=%llu admitted=%llu frame=%llu session=%llu seen=0x%x region_px=%.1f,%.1f..%.1f,%.1f",
+               d.layout_ready,d.layout_missing,d.layout_blocked,d.center_admitted,d.layout_frame,d.layout_session,d.control_mask,d.region.left,d.region.top,d.region.right,d.region.bottom);
+        const auto& c=d.controls;
+        report("control rectangles in UI units (xywh) stats=%.1f,%.1f,%.1f,%.1f locator=%.1f,%.1f,%.1f,%.1f filter=%.1f,%.1f,%.1f,%.1f hints=%.1f,%.1f,%.1f,%.1f",
+               c[0].x,c[0].y,c[0].w,c[0].h,c[1].x,c[1].y,c[1].w,c[1].h,c[2].x,c[2].y,c[2].w,c[2].h,c[3].x,c[3].y,c[3].w,c[3].h);
+    }
     auto& v=d.last_open;
     report("last open overlay=%llu map=%llu screen=%llu sessions(map/world)=%llu/%llu flags=%x age=%llu hud(map/screen)=%u/%u play_state=%u; open frame=%llu session=%llu extent=%.0fx%.0f map=%.2f,%.2f %.2fx%.2f clip=%.2f,%.2f %.2fx%.2f world=%.0fx%.0f viewport=%.1f,%.1f %.1fx%.1f ppu=%.3f zoom=%.3f",
         d.overlay_frame,d.last_open.frame,d.screen.frame,d.last_open.session,d.active_session,d.last_open.flags,d.last_open.age_ms,d.last_open.hud_screen,d.screen.hud_screen,d.screen.ui_state,v.frame,v.session,d.width,d.height,v.map_x,v.map_y,v.map_width,v.map_height,v.clip_x,v.clip_y,v.clip_width,v.clip_height,v.world_width,v.world_depth,v.viewport_x,v.viewport_y,v.viewport_width,v.viewport_height,v.pixels_per_unit,v.zoom);
+    if (v.frame) report("open canvas_ui=%.1fx%.1f overlay_dpi=%.3f",v.canvas_width,v.canvas_height,d.dpi);
     if (d.fallback || d.synthetic_draws) report("last visit clip=%.1f,%.1f %.1fx%.1f test world=%.2f,%.2f px=%.2f,%.2f",
         d.valid.clip_x,d.valid.clip_y,d.valid.clip_width,d.valid.clip_height,d.test_x,d.test_z,d.test_px,d.test_py);
     for(unsigned i=0;i<d.sampled;++i) {
         auto s=d.samples[i];
         report("projection sample %u world=%.2f,%.2f pixel=%.2f,%.2f result=%d",i,s.x,s.z,s.px,s.py,s.result);
     }
+}
+
+// Admission and telemetry run on the overlay frame. Layout observations contain copied values only.
+bool qualify_probe(const KilnUiFrame& f, KilnMapView& v, RenderStats& d) {
+    const auto native_view = v;
+    std::unique_lock lock(panel_mutex,std::try_to_lock);
+    if (!lock || v.hud_screen != KILN_UI_HUD_MAP || completed_panel.frame != v.frame ||
+        completed_panel.generation != v.session) { ++d.no_panel; return false; }
+    auto panel = completed_panel;
+    lock.unlock();
+    d.observed = panel.panel;
+    if (!map_interior(v,panel.panel)) { ++d.no_panel; return false; }
+    auto m = pixel_mapping(v,f.width,f.height);
+    float cx=f.width/2, cy=f.height/2;
+    bool center_ok = false;
+    if (center_test) {
+        auto region = m.bounds(v.clip_x,v.clip_y,v.clip_width,v.clip_height);
+        if (native_view.flags & KILN_MAP_VIEW_CLIP) {
+            auto n=m.bounds(native_view.clip_x,native_view.clip_y,native_view.clip_width,native_view.clip_height);
+            region = n.valid() ? PixelBounds{std::max(region.left,n.left),std::max(region.top,n.top),
+                                             std::min(region.right,n.right),std::min(region.bottom,n.bottom)} : PixelBounds{};
+        }
+        d.control_mask = panel.seen; d.controls = panel.controls;
+        d.layout_frame = v.frame; d.layout_session = v.session;
+        d.region = center_region(region,cx,cy,m,panel.controls);
+        if (panel.seen != 15 || std::any_of(panel.controls.begin(), panel.controls.end(),
+                                             [](MapPanel c){ return !(c.w>0 && c.h>0); })) ++d.layout_missing;
+        else if (d.region.contains(cx,cy,20)) { center_ok = true; ++d.layout_ready; }
+        else ++d.layout_blocked;
+    }
+    KilnUiPointer pointer{sizeof(pointer)};
+    if (!ui->pointer || !ui->key_mods || !ui->pointer(&pointer) ||
+        pointer.flags != KILN_UI_POINTER_VALID || pointer.held ||
+        !std::isfinite(pointer.x) || !std::isfinite(pointer.y)) { ++d.unconfirmed; return false; }
+    bool shift = (ui->key_mods() & KILN_UI_MOD_SHIFT) != 0;
+    CursorSample c{};
+    bool has_cursor = v.flags & KILN_MAP_VIEW_CURSOR;
+    if (has_cursor) {
+        c=compare_cursor(v,m,pointer.x,pointer.y,shift);
+        ++d.paired;
+        d.cursor_samples[shift ? unsigned(!c.issues) : 2] = c;
+        if (shift) {
+            ++d.cursor_checks;
+            if (c.issues) ++d.cursor_miss;
+            for (unsigned i=0;i<6;++i) if (c.issues & (1u<<i)) ++d.reasons[i];
+        }
+    }
+    if (!shift) { ++d.unconfirmed; return false; }
+    if (center_test) {
+        if (!center_ok || !m.viewport.contains(pointer.x,pointer.y) || !valid_map(v) || !center_patch(v,m,d.region,cx,cy)) return false;
+        ++d.center_admitted;
+    } else {
+        if (!has_cursor) { ++d.unconfirmed; return false; }
+        if (c.issues) return false;
+        float ux=(c.px-m.x_offset)/m.x_scale, uy=(c.py-m.y_offset)/m.y_scale;
+        float rx=20/m.x_scale, ry=20/m.y_scale;
+        float right=std::min(v.clip_x+v.clip_width,ux+rx);
+        float bottom=std::min(v.clip_y+v.clip_height,uy+ry);
+        v.clip_x=std::max(v.clip_x,ux-rx); v.clip_y=std::max(v.clip_y,uy-ry);
+        v.clip_width=right-v.clip_x; v.clip_height=bottom-v.clip_y;
+        ++d.fallback;
+    }
+    return true;
 }
 
 void KILN_CALL frame(const KilnUiFrame* f, void*) {
@@ -311,7 +434,7 @@ void KILN_CALL frame(const KilnUiFrame* f, void*) {
     if (map->view(&v)) { ++d.view_error; return; }
     if (!(v.flags & KILN_MAP_VIEW_OPEN)) { ++d.closed; return; }
     ++d.open;
-    d.width=f->width; d.height=f->height;
+    d.width=f->width; d.height=f->height; d.dpi=f->dpi_scale;
     KilnUiScreen screen{sizeof(screen)};
     auto screen_result=ui->screen(&screen);
     d.last_open=v; d.screen=screen; d.active_session=session.load(); d.overlay_frame=f->frame;
@@ -332,32 +455,9 @@ void KILN_CALL frame(const KilnUiFrame* f, void*) {
     if (!drawing_active) return;
     if (indicator) ui->draw_rect(1,1,29,5,0x00ffffff,0,1);
     if (!(v.flags & KILN_MAP_VIEW_PIXELS)) { ++d.pixels; return; }
-    if (!(v.flags & KILN_MAP_VIEW_CLIP)) {
+    if (!(v.flags & KILN_MAP_VIEW_CLIP) || center_test) {
         if (!clip_probe) return;
-        std::unique_lock lock(panel_mutex,std::try_to_lock);
-        if (!lock || v.hud_screen != KILN_UI_HUD_MAP || completed_panel.frame != v.frame ||
-            completed_panel.generation != v.session || !map_interior(v,completed_panel.panel)) { ++d.no_panel; return; }
-        d.observed=completed_panel.panel;
-        lock.unlock();
-        // A vignette is a paint extent, not a hit test. Limit qualification to
-        // the small patch the tester currently confirms is clear map ground.
-        KilnUiPointer pointer{sizeof(pointer)};
-        if (!ui->pointer || !ui->key_mods || !(ui->key_mods() & KILN_UI_MOD_SHIFT) ||
-            !ui->pointer(&pointer) || pointer.flags != KILN_UI_POINTER_VALID || pointer.held ||
-            !(v.flags & KILN_MAP_VIEW_CURSOR)) { ++d.unconfirmed; return; }
-        float px{},py{};
-        if (!project(v,f->width,f->height,v.cursor_x,v.cursor_z,px,py) ||
-            !(std::abs(px-pointer.x)<=3 && std::abs(py-pointer.y)<=3)) { ++d.cursor_miss; return; }
-        float ux=v.map_x+v.cursor_x/v.world_width*v.map_width;
-        float uy=v.map_y+(1-v.cursor_z/v.world_depth)*v.map_height;
-        float rx=20*(v.viewport_width+2*v.viewport_x)/(f->width*v.pixels_per_unit);
-        float ry=20*(v.viewport_height+2*v.viewport_y)/(f->height*v.pixels_per_unit);
-        float right=std::min(v.clip_x+v.clip_width,ux+rx);
-        float bottom=std::min(v.clip_y+v.clip_height,uy+ry);
-        v.clip_x=std::max(v.clip_x,ux-rx); v.clip_y=std::max(v.clip_y,uy-ry);
-        v.clip_width=right-v.clip_x; v.clip_height=bottom-v.clip_y;
-        if (!(v.clip_width>0 && v.clip_height>0)) return;
-        ++d.fallback;
+        if (!qualify_probe(*f,v,d)) return;
     }
     auto result = snapshots.visit(v.session, [&](const Marker* markers, unsigned count) {
         ++d.visits;
@@ -381,6 +481,7 @@ void KILN_CALL frame(const KilnUiFrame* f, void*) {
                 ++d.synthetic_draws;
             }
         }
+        if (center_test) return; // Center qualification draws only the synthetic glyph.
         unsigned drawn=0;
         for (unsigned i=0;i<count;++i) {
             ++d.attempts;
@@ -477,8 +578,20 @@ extern "C" KILN_EXPORT int KILN_CALL kiln_native_init(const KilnNativeContext* c
     char setting[2]{};
     indicator = GetEnvironmentVariableA("WORST_MAP_INDICATOR", setting, sizeof setting) == 1 && setting[0] == '1';
     synthetic = GetEnvironmentVariableA("WORST_MAP_SYNTHETIC", setting, sizeof setting) == 1 && setting[0] == '1';
+    center_test = GetEnvironmentVariableA("WORST_MAP_CENTER_TEST", setting, sizeof setting) == 1 && setting[0] == '1';
+    synthetic = synthetic || center_test;
     clip_probe = synthetic || (GetEnvironmentVariableA("WORST_MAP_CLIP_PROBE", setting, sizeof setting) == 1 && setting[0] == '1');
-    if (clip_probe) report("checked map vignette observer %s", install_panel(hooks,reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))) ? "installed" : "unavailable");
+    if (clip_probe) {
+        auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        bool panel = install_panel(hooks,base);
+        report("checked map vignette observer %s",panel ? "installed" : "unavailable");
+        if (center_test && panel) {
+            for (auto& site : control_sites) {
+                bool ok=checked_mid(hooks,base,site.rva,site.signature,"worst-map/map-controls",observe_control,&site);
+                report("center control RVA %llx %s",(unsigned long long)site.rva,ok ? "installed" : "unavailable");
+            }
+        }
+    }
     initialized.store(true, std::memory_order_release);
     report("initialized; waiting for client world");
     return KILN_NATIVE_INIT_OK;
