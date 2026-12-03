@@ -247,8 +247,8 @@ bool MapSquare(uint8_t* mapState, float& x0, float& y0, float& side) {
     float mapWorldH = *reinterpret_cast<float*>(mapView + 0x3c);
     if (mapWorldH <= 100.0f) mapWorldH = 10240.0f;
     if (!(zoom > 0.0f)) return false;
-    x0 = *reinterpret_cast<float*>(mapView + 0x1f0) + *reinterpret_cast<float*>(mapView + 0x18c) - *reinterpret_cast<float*>(mapView + 0x1f8);
-    y0 = *reinterpret_cast<float*>(mapView + 0x1f4) + *reinterpret_cast<float*>(mapView + 0x190) - *reinterpret_cast<float*>(mapView + 0x1fc) +
+    x0 = *reinterpret_cast<float*>(mapView + 0x1c8) + *reinterpret_cast<float*>(mapView + 0x188) - *reinterpret_cast<float*>(mapView + 0x1d0);
+    y0 = *reinterpret_cast<float*>(mapView + 0x1cc) + *reinterpret_cast<float*>(mapView + 0x18c) - *reinterpret_cast<float*>(mapView + 0x1d4) +
          (mapWorldH - 10240.0f) * zoom;
     side = 10240.0f * zoom;
     return true;
@@ -258,7 +258,7 @@ bool Shown() { return g_mapDesk && g_worldMapModded && !halls::MapActive(); }
 
 // The game's own edge round the map (FUN_140d08cf0 in the 11-04 build, from the map canvas: a thin border at
 // sub-layer 0x86 and strips outside it) would show over the desk's frame: its sizes are two style floats (the UI
-// assets, *(G + 200): +0xee1c the border's thickness, +0xedf8 the strips' width, each times the zoom), set to 0 while
+// assets, *(G + 200): +0xf3f4 the border's thickness, +0xf3d0 the strips' width, each times the zoom), set to 0 while
 // the desk shows and put back when it doesn't (and before a reload)
 struct EdgeStyle {
     uint32_t offset;
@@ -267,7 +267,7 @@ struct EdgeStyle {
     float original;
     bool held;
 };
-EdgeStyle g_edge[2] = {{0xee1c, 20.0f, 0.0f, false}, {0xedf8, 80.0f, 0.0f, false}};
+EdgeStyle g_edge[2] = {{0xf3f4, 20.0f, 0.0f, false}, {0xf3d0, 80.0f, 0.0f, false}};
 bool g_edgeStopping = false; // a reload is on its way: the edge stays as the game has it
 bool g_edgeWritable = false, g_edgeChecked = false;
 void HideGameEdge(bool hide) {
@@ -276,7 +276,7 @@ void HideGameEdge(bool hide) {
     if (!g_edgeChecked) { // the style data may be a read-only resource: made writable once, or left alone
         g_edgeChecked = true;
         MEMORY_BASIC_INFORMATION mbi{};
-        uint8_t* p = assets + 0xedf8;
+        uint8_t* p = assets + 0xf3d0;
         if (VirtualQuery(p, &mbi, sizeof(mbi)) == sizeof(mbi) && mbi.State == MEM_COMMIT) {
             const DWORD rw = PAGE_READWRITE | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY;
             DWORD old = 0;
@@ -379,18 +379,18 @@ void MeshTest(void* widget, const float* screen) {
 // (DrawUnderRing), at the sub-layer the desk's frame uses, so they stay under every pin, the key hints and a marker's
 // menu. Before this the roads went under them only with the desk on (Ykses, 1.3.55).
 bool g_bareOff = false; // the bare pass faulted: off for this session (SafeDeskDraw)
-void DrawBareLayer(const float* screen) {
+void DrawBareLayer(uint8_t* mapState, const float* screen) {
     if (g_bareOff || !g_worldMapModded || halls::MapActive() || screen[2] < 100.0f) return;
     static const UiText kName = MakeUiText("mapDesk");
     Widget w;
-    g_namedWidget(w.raw, &kName);
+    if (!BeginUsableNamedWidget(w, kName)) return;
     g_setSize(w.Handle(), 0);
     void* uiCtx = *reinterpret_cast<void**>(w.raw);
     void* drawList = uiCtx ? g_getUiDrawList(uiCtx) : nullptr;
     const uint16_t saved = uiCtx ? *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(uiCtx) + 0x6ce8) : 0;
     const uint16_t savedDl = drawList ? *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(drawList) + 0x35214) : 0;
     SetSubLayer(uiCtx, drawList, saved, static_cast<uint8_t>(g_deskBandKey));
-    DrawUnderRing(w.raw);
+    DrawUnderRing(w.raw, mapState);
     if (uiCtx) {
         *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(uiCtx) + 0x6ce8) = saved;
         if (drawList) *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(drawList) + 0x35214) = savedDl;
@@ -403,17 +403,17 @@ void DrawUnder(uint8_t* mapState, const float* screen) {
     const bool show = Shown() && hdpool::Available() && Ready() && screen[2] >= 100.0f;
     HideGameEdge(show && !g_edgeStopping);
     if (!show) {
-        DrawBareLayer(screen);
+        DrawBareLayer(mapState, screen);
         return;
     }
     float x0 = 0, y0 = 0, side = 0;
     if (!MapSquare(mapState, x0, y0, side)) return;
     static const UiText kName = MakeUiText("mapDesk");
     Widget w;
-    g_namedWidget(w.raw, &kName);
+    if (!BeginUsableNamedWidget(w, kName)) return;
     g_setSize(w.Handle(), 0);
     if (!UiDrawPass(w.raw)) { // (a UI pass that doesn't draw: the widget kept, the tiles and props left out)
-        DrawUnderRing(w.raw);
+        DrawUnderRing(w.raw, mapState);
         g_endWidget(w.raw);
         return;
     }
@@ -508,7 +508,7 @@ void DrawUnder(uint8_t* mapState, const float* screen) {
     // left panel and the banner, all of it at once (the game's own edge, which drew over it, is off)
     SetSubLayer(uiCtx, drawList, saved, static_cast<uint8_t>(g_deskBandKey));
     drawLayer(kOver, clip, 12);
-    DrawUnderRing(w.raw); // the mod's icons from over the player's ring, here under the game's markers (map_key_panel.cpp)
+    DrawUnderRing(w.raw, mapState); // the mod's icons from over the player's ring, here under the game's markers (map_key_panel.cpp)
 #ifdef UMM_DEV_BRIDGE
     MeshTest(w.raw, screen);
 #endif
