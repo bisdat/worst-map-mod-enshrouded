@@ -17,6 +17,26 @@ void* Begin(void* raw, const UiText*) {
     std::memcpy(static_cast<uint8_t*>(raw) + 8, &handle, sizeof(handle));
     return raw;
 }
+unsigned opacityPops;
+bool faultOnPop;
+void PopOpacity(void* ctx) {
+    assert(ctx == context);
+    ++opacityPops;
+    if (faultOnPop) RaiseException(0xe0570001, 0, 0, nullptr);
+}
+void CheckOpacityPop(bool fault) {
+    void* volatile pending = context;
+    faultOnPop = fault;
+    opacityPops = 0;
+    volatile bool caught = false;
+    __try {
+        PopMinimapOpacity(pending);
+    } __except (GetExceptionCode() == 0xe0570001 ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        caught = true;
+        PopMinimapOpacity(pending);
+    }
+    assert(caught == fault && !pending && opacityPops == 1);
+}
 void End(void*) {
     assert(depth == 1);
     --depth;
@@ -30,6 +50,9 @@ void Size(void* handle, uint64_t) {
 
 int main() {
     using namespace unlock_map_markers;
+    g_popUiOpacity = PopOpacity;
+    CheckOpacityPop(false);
+    CheckOpacityPop(true);
     hdpool::State state{};
     hdpool::g_state = &state;
     void* absentRoot = nullptr;
@@ -99,5 +122,5 @@ int main() {
     filtered(0);
     auto released = filtered(XINPUT_GAMEPAD_B);
     assert(released.wButtons == XINPUT_GAMEPAD_B && released.sThumbLX == 1234);
-    std::puts("PASS: four-pass widget fixture, empty desk scope, text capture ownership and controller release");
+    std::puts("PASS: single opacity pop on success and SEH, four-pass widget fixture, empty desk scope, text capture ownership and controller release");
 }

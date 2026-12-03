@@ -14862,7 +14862,12 @@ void CopyTextToClipboard(const char* text) {
 
 void EndIconSpreadIfStale();
 bool g_hudSettingsPadEnter = false;
-void* g_mmOpacityCtx = nullptr; // the UI the minimap's opacity was pushed on, until popped
+// Consume this invocation's cleanup obligation before entering native code.
+void PopMinimapOpacity(void* volatile& pending) {
+    void* ctx = pending;
+    pending = nullptr;
+    if (ctx) g_popUiOpacity(ctx);
+}
 bool g_minimapKeyHidden = false; // ToggleMinimap: hidden with the info bar until pressed again or the game restarts
 // The Settings card over the HUD: the mouse's, or the controller's once it opened it (B or closing it gives the pad back)
 // The card is drawn in a layer of its own over the HUD (DrawHudSettingsCardLayer, after the minimap's layer, order 0x18):
@@ -14954,7 +14959,7 @@ void NearDeposits(float x, float z, float reach, std::vector<uint32_t>& out) {
     std::sort(out.begin(), out.end());
 }
 
-void DrawHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, uint8_t screen, float playerX, float playerZ, Widget& anchor) {
+void DrawHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, uint8_t screen, float playerX, float playerZ, Widget& anchor, void* volatile& pendingOpacity) {
     UMM_FN_LAP_START;
     EndIconSpreadIfStale(); // (the map closed with pins spread: the game's markers back on their spots)
     // OpenSettings ([Keys]): the Settings card opens or closes, as the minimap's cog does (not while typing)
@@ -15278,7 +15283,7 @@ void DrawHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, 
         void* ctx = *reinterpret_cast<void**>(anchor.raw);
         if (ctx) {
             g_pushUiOpacity(ctx, g_minimapOpacityPct / 100.0f);
-            g_mmOpacityCtx = ctx;
+            pendingOpacity = ctx;
         }
     }
 
@@ -16379,10 +16384,7 @@ void DrawHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, 
         }
     }
 
-    if (g_mmOpacityCtx) {
-        g_popUiOpacity(g_mmOpacityCtx);
-        g_mmOpacityCtx = nullptr;
-    }
+    PopMinimapOpacity(pendingOpacity);
     DrawHudSettingsCard(anchor.raw, mmSettingsX, mmSettingsY, mouseX, mouseY, cursorVisible, leftPressed);
 }
 
@@ -16394,13 +16396,11 @@ void SafeDrawHudSettingsCard(void* widgetRaw, const HudCardRequest& r) {
 }
 
 void SafeRunHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, uint8_t screen, float playerX, float playerZ, Widget& anchor) {
+    void* volatile pendingOpacity = nullptr;
     __try {
-        DrawHudMinimapLayerBody(client, foreground, appFocused, screen, playerX, playerZ, anchor);
+        DrawHudMinimapLayerBody(client, foreground, appFocused, screen, playerX, playerZ, anchor, pendingOpacity);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        if (g_mmOpacityCtx) { // (the fault cut the drawing short after the minimap's opacity was pushed)
-            g_popUiOpacity(g_mmOpacityCtx);
-            g_mmOpacityCtx = nullptr;
-        }
+        PopMinimapOpacity(pendingOpacity);
     }
 }
 
