@@ -92,6 +92,7 @@ int VaultAt(float x, float y, float z) {
 }
 
 bool Load() {
+    if (!g_dungeonMaps) return false;
     if (g_tried) return g_runs != nullptr;
     g_tried = true;
     const std::string path = greeneye::DataPath("halls.bin");
@@ -1998,6 +1999,7 @@ void TileWorker() {
 
 // The tile to draw for a spot: this grid's when ready (else asked for), or the newest one of an earlier grid there
 std::shared_ptr<const Tile> TileFor(const TileKey& k, const std::shared_ptr<const LevelGrid>& grid) {
+    if (!g_dungeonMaps) return nullptr;
     const uint64_t key = k.Pack();
     std::lock_guard<std::mutex> lock(g_tileLock);
     auto it = g_tiles.find(key);
@@ -2020,6 +2022,7 @@ std::shared_ptr<const Tile> TileFor(const TileKey& k, const std::shared_ptr<cons
 
 // The floor textures (loaded once, on a thread of their own): ready?
 bool HdTexturesReady() {
+    if (!g_dungeonMaps) return false;
     int expected = 0;
     if (g_texState.compare_exchange_strong(expected, 1)) {
         std::thread([] {
