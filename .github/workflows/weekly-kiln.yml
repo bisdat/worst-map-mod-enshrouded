@@ -1,0 +1,22 @@
+name: Weekly Kiln update report
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.repository == 'bisdat/worst-map-mod-enshrouded'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Compare published Kiln releases and native changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/kiln_report.py | tee "$GITHUB_STEP_SUMMARY"
+        shell: bash
