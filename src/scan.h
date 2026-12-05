@@ -3,9 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// Scanning and hooking the game the way every Greeneye mod does (EnshroudedMods/common/README.md):
-// under the Greeneye Loader (API 2) through the loader, which owns the hooks and sees the code as
-// it was before them; otherwise by chaining onto any hook jump another mod already wrote.
+// Kiln GreeneyeHost API 2 owns hook registration and publication.
 namespace unlock_map_markers {
 
 // The game's .text section.
@@ -19,8 +17,7 @@ uint8_t* FindUnique(const char* pattern);
 // The game's bytes at p as they were before the loader's hooks (as they are now standalone).
 void ReadCode(const void* p, void* out, size_t n);
 
-// True if the function at target starts with expected (n bytes), or with another mod's hook jump,
-// which InstallHook chains onto.
+// Match the original byte span exactly, including when the host owns a live hook there.
 bool StartsAsExpected(const uint8_t* target, const uint8_t* expected, size_t n);
 
 // Redirects the function at target to detour. length (12..32) is the whole instructions the jump

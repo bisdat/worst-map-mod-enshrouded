@@ -1,5 +1,7 @@
 # In Game Map Markers and Mini Map — The Worst Map Mod (Enshrouded)
 
+**Kiln 1.3.58-kiln.1** targets Enshrouded client build 27093864 and Kiln 0.2.0-dev.32.20. Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
+
 ![The Worst Map Mod](dist/nexus/images/00-header.jpg)
 
 ![The world map with every marker and the Map Key & Filters panel](dist/nexus/images/01-full-map.jpg)
@@ -23,11 +25,11 @@
 - **All 15 game languages**: the mod's text follows the game's language (or `Language=` in `minimap_config.ini`). Translations are my own; corrections welcome.
 - Client only. Works in single player, hosted games and on any server, with nothing installed on the server.
 
-Download and install instructions: [Nexus Mods page](https://www.nexusmods.com/enshrouded/mods/220). The player-facing readme is [dist/README.txt](dist/README.txt).
+The original mod and its player guide are available on [Nexus Mods](https://www.nexusmods.com/enshrouded/mods/220). For this fork use the Kiln profile instructions above.
 
 ## Building
 
-Needs Visual Studio 2022 Build Tools (x64).
+Needs Visual Studio 2022 Build Tools (x64) and `KILN_ABI_DIR` pointing to `native/core/abi` from the checksum-verified Kiln 0.2.0-dev.32.20 source release.
 
 ```
 build.bat   -> bin\loader\unlock-map-markers.dll and mod.json, then runs tests\test_patches.cpp

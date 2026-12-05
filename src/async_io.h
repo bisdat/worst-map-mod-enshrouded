@@ -153,4 +153,13 @@ inline void Stop() {
     }
 }
 
+#ifdef UMM_KILN_RELEASE
+// Stop already joined the old worker. A rejected replacement keeps this
+// generation active; its next queued write can start a worker normally.
+inline void ResumeAfterRejectedReload() {
+    std::lock_guard guard(g_lock);
+    g_closed = false;
+    g_stop = false;
+}
+#endif
 } // namespace async_io

@@ -36,14 +36,6 @@ std::vector<int> ParsePattern(const char* pattern) {
     return bytes;
 }
 
-void WriteAbsJump(uint8_t* at, const void* to) {
-    at[0] = 0x48; // mov rax, imm64
-    at[1] = 0xB8;
-    std::memcpy(at + 2, &to, 8);
-    at[10] = 0xFF; // jmp rax
-    at[11] = 0xE0;
-}
-
 } // namespace
 
 bool GameText(uint8_t*& start, size_t& size) {
@@ -92,37 +84,14 @@ void ReadCode(const void* p, void* out, size_t n) {
 
 bool StartsAsExpected(const uint8_t* target, const uint8_t* expected, size_t n) {
     uint8_t now[32]{};
-    if (!target || n > sizeof(now)) return false;
+    if (!target || !expected || !n || n > sizeof(now)) return false;
     ReadCode(target, now, n);
-    if (jumppatch::KindOf(now) != jumppatch::None) return true;
     return std::memcmp(now, expected, n) == 0;
 }
 
 void* InstallHook(uint8_t* target, void* detour, size_t length, const uint8_t* code, size_t codeLength) {
-    // Under the Greeneye Loader (API 2) the loader owns the hook (hot reload).
-    if (const GreeneyeHost* host = greeneye::Host()) {
-        return host->hook(target, detour, length, code, codeLength);
-    }
-    // Another mod's jump is already here: point it at detour and call on through that mod.
-    if (jumppatch::KindOf(target) != jumppatch::None) {
-        return jumppatch::Chain(target, detour);
-    }
-    if (length < 12 || length > 32 || codeLength > 48) return nullptr;
-    auto* tramp = static_cast<uint8_t*>(VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    if (!tramp) return nullptr;
-    const size_t at = code ? codeLength : length;
-    std::memcpy(tramp, code ? code : target, at);
-    tramp[at] = 0xFF; // jmp [rip+0]; target + length
-    tramp[at + 1] = 0x25;
-    std::memset(tramp + at + 2, 0, 4);
-    uint8_t* back = target + length;
-    std::memcpy(tramp + at + 6, &back, 8);
-    FlushInstructionCache(GetCurrentProcess(), tramp, 64);
-
-    uint8_t patch[32];
-    WriteAbsJump(patch, detour);
-    std::memset(patch + 12, 0x90, length - 12); // nop out the rest of the overwritten instructions
-    return jumppatch::Write(target, patch, length) ? tramp : nullptr;
+    const auto* host = greeneye::Host();
+    return host && host->hook ? host->hook(target, detour, length, code, codeLength) : nullptr;
 }
 
 // The start of the function that contains code (one of its chunks), from the exe's unwind table: chained chunks
@@ -207,8 +176,8 @@ void* RedirectSystemCalls(const uint8_t* target, const char* const* names, int c
         if (!mine) continue;
         ++calls;
         void* previous = nullptr;
-        if (const GreeneyeHost* host = greeneye::Host()) previous = host->redirectCall(all[i], detour);
-        else previous = jumppatch::RedirectCall(all[i], detour);
+        if (const auto* host = greeneye::Host(); host && host->redirectCall)
+            previous = host->redirectCall(all[i], detour);
         if (previous && !original) original = previous;
         redirected += previous != nullptr;
     }

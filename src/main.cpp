@@ -1,332 +1,174 @@
-#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
 #define NOMINMAX
-#endif
 #include <windows.h>
-#include <tlhelp32.h>
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
 
-#include <algorithm>
-#include <cstdio>
-#include <cstdarg>
-#include <cstdint>
-#include <cstring>
-#include <vector>
-
-#include "patches.h"
+#include "qualification.h"
+#include "kiln_frame_clock.h"
+#ifdef UMM_KILN_RELEASE
+#include "teardown_trace.h"
+#endif
+#include "client_27093864.h"
+#include "ore_deposits.h"
+#include "map_natives_table.h"
+#include "greeneye.h"
 #include "map_key_panel.h"
 #include "scan.h"
-#include "greeneye.h"
-#include "async_io.h"
-
-#ifndef UMM_VERSION // build.bat / build-dev.bat pass mod.json's version
-#define UMM_VERSION "dev"
-#endif
 
 namespace {
-
-bool g_patchesApplied = false;
-uintptr_t g_imageBase = 0;
-unlock_map_markers::ResolvedSite g_resolvedSites[unlock_map_markers::kNumPatchSites]{};
-
-// The log and status file live in the mod's folder (greeneye\unlock-map-markers\). The log is appended by
-// async_io's thread, which a hot reload ends after writing what is queued; the next generation appends to the same file.
-void LogMessage(const char* fmt, ...) {
-    char message[1024]{};
-    va_list args;
-    va_start(args, fmt);
-    std::vsnprintf(message, sizeof(message), fmt, args);
-    va_end(args);
-
-    SYSTEMTIME st{};
-    GetLocalTime(&st);
-
-    // Written by async_io's thread: a slow disk no longer stalls the game
-    char line[1100];
-    std::snprintf(line, sizeof(line), "[%04u-%02u-%02u %02u:%02u:%02u.%03u] %s\n", st.wYear, st.wMonth, st.wDay,
-                  st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, message);
-    async_io::Append(greeneye::DataPath("unlock_map_markers.log"), line);
+bool MatchesSha256(const std::filesystem::path& path, const char* expected) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto length = file.tellg();
+    if (length <= 0 || length > (128 << 20)) return false;
+    std::vector<UCHAR> bytes(static_cast<size_t>(length));
+    file.seekg(0);
+    if (!file.read(reinterpret_cast<char*>(bytes.data()), length)) return false;
+    UCHAR digest[32];
+    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, bytes.data(),
+                   static_cast<ULONG>(bytes.size()), digest, sizeof(digest)) < 0) return false;
+    char hex[65]{};
+    for (size_t i = 0; i < sizeof(digest); ++i) std::snprintf(hex + i * 2, 3, "%02x", digest[i]);
+    return std::strcmp(hex, expected) == 0;
 }
 
-void WriteStatusFile(const char* state) {
-    FILE* fp = nullptr;
-    if (fopen_s(&fp, greeneye::DataPath("UnlockMapMarkers.status"), "w") == 0 && fp) {
-        std::fprintf(fp, "state=%s\n", state);
-        std::fprintf(fp, "patched=%d\n", g_patchesApplied ? 1 : 0);
-        std::fprintf(fp, "image_base=0x%llx\n", static_cast<unsigned long long>(g_imageBase));
-        for (size_t i = 0; i < unlock_map_markers::kNumPatchSites; ++i) {
-            const auto& spec = unlock_map_markers::kPatchSites[i];
-            const auto& site = g_resolvedSites[i];
-            const uintptr_t addr = reinterpret_cast<uintptr_t>(site.patchAddress);
-            const uintptr_t rva = (addr >= g_imageBase) ? (addr - g_imageBase) : 0;
-            std::fprintf(
-                fp,
-                "site_%zu=%s addr=0x%llx rva=0x%llx matches=%zu\n",
-                i + 1,
-                spec.name,
-                static_cast<unsigned long long>(addr),
-                static_cast<unsigned long long>(rva),
-                site.matchCount
-            );
+struct ClientChecks {
+    std::filesystem::path exe, mod;
+    uint8_t* base;
+    const GreeneyeHost& host;
+    kiln_frames::Clock clock{};
+
+    bool Host() const {
+        // API 2 has no version-string service. Identify the loaded release by the actual module paths.
+        auto matches = [](HMODULE module, const char* digest) {
+            wchar_t path[32768];
+            if (!module) return false;
+            auto n = GetModuleFileNameW(module, path, static_cast<DWORD>(std::size(path)));
+            return n && n < std::size(path) && MatchesSha256(path, digest);
+        };
+        HMODULE provider = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(host.find), &provider)) return false;
+        return host.apiVersion == 2 && matches(provider, qualification::greeneyeHash) &&
+            matches(GetModuleHandleW(L"kiln-core.dll"), qualification::kilnCoreHash);
+    }
+    bool RenderInterface() {
+        clock = kiln_frames::FromHost(host);
+        return clock.owner && clock.render;
+    }
+    bool RenderProvider() const {
+        HMODULE provider{};
+        wchar_t path[32768];
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(clock.render->gpu_frames), &provider)) return false;
+        const auto length = GetModuleFileNameW(provider, path, static_cast<DWORD>(std::size(path)));
+        return length && length < std::size(path) && MatchesSha256(path, qualification::renderHash);
+    }
+    bool Executable() const {
+        auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+        auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        return nt->Signature == IMAGE_NT_SIGNATURE && nt->FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
+            nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
+            nt->FileHeader.TimeDateStamp == qualification::timestamp &&
+            nt->OptionalHeader.SizeOfImage == qualification::imageSize &&
+            MatchesSha256(exe, qualification::executableHash);
+    }
+    bool Geography() const {
+        for (const auto& asset : qualification::geography)
+            if (!MatchesSha256(mod / asset.file, asset.sha256)) return false;
+        return true;
+    }
+    bool Textures() const {
+        if (!catalogue_textures::Load(exe.parent_path() / L"enshrouded.kfc")) return false;
+        using namespace unlock_map_markers;
+        static_assert(std::size(kOreIcons) == 261 && std::size(kOreLabels) == std::size(kOreIcons));
+        for (size_t i = 0; i < std::size(kOreIcons); ++i) {
+            catalogue_textures::Guid key;
+            std::memcpy(key.data(), kOreIcons[i], key.size());
+            if (key != catalogue_textures::Guid{} && !catalogue_textures::Has(key)) {
+                char msg[160];
+                std::snprintf(msg, sizeof(msg), "Catalogue texture unavailable for %s (row %zu, part 0)", kOreLabels[i], i);
+                host.log(msg);
+            }
         }
-        std::fclose(fp);
+        return true;
     }
-}
-
-bool WriteProcessBytes(uint8_t* address, const uint8_t* bytes, size_t size) {
-    if (!address || !bytes || size == 0) {
-        return false;
-    }
-    DWORD oldProtect = 0;
-    if (!VirtualProtect(address, size, PAGE_EXECUTE_READWRITE, &oldProtect)) {
-        LogMessage("VirtualProtect failed at %p (err=%lu)", address, GetLastError());
-        return false;
-    }
-    std::memcpy(address, bytes, size);
-    FlushInstructionCache(GetCurrentProcess(), address, size);
-    DWORD dummy = 0;
-    VirtualProtect(address, size, oldProtect, &dummy);
-    return true;
-}
-
-// The byte patches sit inside functions, not where hooks go. They are matched in the live code in
-// either state, so a hot-reloaded generation finds them already patched.
-bool ResolveAllSites() {
-    uint8_t* text = nullptr;
-    size_t size = 0;
-    if (!unlock_map_markers::GameText(text, size)) {
-        LogMessage("ERROR: the game's .text section was not found");
-        return false;
-    }
-    g_imageBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-
-    bool allFound = true;
-    for (size_t i = 0; i < unlock_map_markers::kNumPatchSites; ++i) {
-        const auto& spec = unlock_map_markers::kPatchSites[i];
-        g_resolvedSites[i] = unlock_map_markers::FindPatchSite(text, size, spec);
-        const auto& site = g_resolvedSites[i];
-        if (site.state == unlock_map_markers::SiteMatchState::NotFound || !site.patchAddress) {
-            LogMessage("ERROR: Failed to find signature for %s", spec.name);
-            allFound = false;
-        } else if (site.matchCount != 1) {
-            LogMessage("ERROR: Signature for %s is not unique (%zu matches)", spec.name, site.matchCount);
-            allFound = false;
-        } else {
-            const uintptr_t rva = reinterpret_cast<uintptr_t>(site.patchAddress) - g_imageBase;
-            LogMessage(
-                "Resolved %s at %p (RVA 0x%llx, state=%d)",
-                spec.name,
-                site.patchAddress,
-                static_cast<unsigned long long>(rva),
-                static_cast<int>(site.state)
-            );
+    bool Bindings() const {
+        for (const auto& binding : qualification::mapBindings) {
+            if (host.find(binding.signature, nullptr) != base + binding.anchor) return false;
+            if (!binding.length) continue;
+            uint8_t original[32]{};
+            host.read(base + binding.entry, original, binding.length);
+            if (std::memcmp(original, binding.original, binding.length)) return false;
         }
-    }
-    return allFound;
-}
-
-bool ApplyAllPatches() {
-    if (!ResolveAllSites()) {
-        WriteStatusFile("error_signature_not_found");
-        return false;
-    }
-
-    // Settings > Advanced > Vanilla World Map: the game's bytes stay (a hot reload finding them patched leaves that to
-    // the mod's switch, which waits until no thread is in them)
-    const bool vanilla = unlock_map_markers::VanillaWorldMapInConfig();
-    bool allPatched = true;
-    for (size_t i = 0; i < unlock_map_markers::kNumPatchSites; ++i) {
-        const auto& spec = unlock_map_markers::kPatchSites[i];
-        const auto& site = g_resolvedSites[i];
-        if (site.state == unlock_map_markers::SiteMatchState::AlreadyPatched) {
-            continue;
+        // The tile pool alone consumes this table. Its lifecycle still needs live qualification.
+        struct TileSite { const char* pattern; unsigned offset; bool follow; };
+#define TILE_SITE(name, signature, offset, follow, key) {signature, offset, follow != 0},
+        static constexpr TileSite sites[] = {MAP_NATIVE_TABLE(TILE_SITE)};
+#undef TILE_SITE
+        for (const auto& site : sites) {
+            auto* hit = host.find(site.pattern, nullptr);
+            if (!hit) return false;
+            if (site.follow) {
+                uint8_t op = 0;
+                host.read(hit + site.offset, &op, 1);
+                if (op != 0xe8) return false;
+            }
         }
-        if (vanilla) {
-            allPatched = false;
-            continue;
-        }
-        if (!WriteProcessBytes(site.patchAddress, spec.replacementBytes, spec.patchSize)) {
-            LogMessage("ERROR: Failed to write patch for %s", spec.name);
-            WriteStatusFile("error_write_failed");
-            return false;
-        }
-        LogMessage("Applied patch %zu (%s, %zu bytes) at %p", i + 1, spec.name, spec.patchSize, site.patchAddress);
+        return true;
     }
-    g_patchesApplied = true;
-    unlock_map_markers::SetWorldMapPatchedAtLoad(allPatched);
-    if (vanilla) LogMessage("Vanilla World Map: the marker patches are %s; the hooks below still go in",
-                            allPatched ? "on, coming off" : "left off");
-
-    if (!unlock_map_markers::InstallMapKeyPanelHook(&LogMessage)) {
-        WriteStatusFile("error_hooks_failed");
-        return false;
+    bool Markers() const {
+        uint8_t* text = nullptr;
+        size_t size = 0;
+        return unlock_map_markers::GameText(text, size) &&
+            qualification::StockMarkerSites(text, size, reinterpret_cast<uintptr_t>(base));
     }
-
-    WriteStatusFile("active");
-    LogMessage("All %zu map marker unlock patches + MapKeyPanel hooks are ACTIVE.", unlock_map_markers::kNumPatchSites);
-    return true;
-}
-
+};
 } // namespace
 
+#ifdef UMM_KILN_RELEASE
+#include "experimental_activation.h"
+GREENEYE_MOD_HOT {
+#ifdef UMM_ACTIVATION_FIXTURE
+    ActivationFixtureHot();
+#endif
+    static const GreeneyeHot callbacks{sizeof(GreeneyeHot), experiment::Prepare,
+        unlock_map_markers::MapKeyPanelReloadReady, experiment::Resume};
+    return &callbacks;
+}
+#endif
 namespace unlock_map_markers {
-// The mod's switch (Ctrl + Shift + F12) puts the game's own bytes back, and the mod's again.
-// Ctrl+Shift+F12 switches the patches while the game runs. The marker code they sit in runs on the game's worker
-// threads, and a thread inside a site while its bytes change runs half old, half new code (two crashes reported by
-// secretroff: an access violation, and the game's heap finding a block freed twice). So, as the loader writes its
-// hooks: every other thread suspended, none inside or just before a site. False: one was, every try; nothing written.
-// From the first SuspendThread to the last ResumeThread: no allocation, no log.
 bool SetMarkerUnlockPatches(bool on) {
-    struct Range {
-        uintptr_t lo, hi;
-    };
-    Range ranges[kNumPatchSites]{};
-    size_t rangeCount = 0;
-    for (size_t i = 0; i < kNumPatchSites; ++i) {
-        if (!g_resolvedSites[i].patchAddress) continue;
-        const auto at = reinterpret_cast<uintptr_t>(g_resolvedSites[i].patchAddress);
-        // Back to the start of the function it is in (sites 1 and 2 are 0x8b9 bytes into replicate_map_markers_for_ui)
-        ranges[rangeCount++] = {at - 0x900, at + kPatchSites[i].patchSize};
-    }
-    if (rangeCount == 0) return true;
-    std::vector<HANDLE> threads;
-    threads.reserve(256);
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        threads.clear();
-        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snapshot == INVALID_HANDLE_VALUE) return false;
-        const DWORD process = GetCurrentProcessId(), self = GetCurrentThreadId();
-        THREADENTRY32 entry{sizeof(entry)};
-        for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
-            if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self) continue;
-            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, FALSE,
-                                      entry.th32ThreadID))
-                threads.push_back(h);
-        }
-        CloseHandle(snapshot);
-        bool suspended[1024]{};
-        const size_t n = std::min<size_t>(threads.size(), 1024);
-        bool clear = threads.size() <= 1024;
-        for (size_t t = 0; t < n; ++t) suspended[t] = SuspendThread(threads[t]) != static_cast<DWORD>(-1);
-        for (size_t t = 0; t < n && clear; ++t) {
-            if (!suspended[t]) {
-                DWORD code = 0; // only a thread that has ended may refuse
-                if (!GetExitCodeThread(threads[t], &code) || code == STILL_ACTIVE) clear = false;
-                continue;
-            }
-            CONTEXT context{};
-            context.ContextFlags = CONTEXT_CONTROL; // also waits until the thread has stopped
-            if (!GetThreadContext(threads[t], &context)) {
-                clear = false;
-                continue;
-            }
-            for (size_t r = 0; r < rangeCount; ++r) {
-                if (context.Rip >= ranges[r].lo && context.Rip < ranges[r].hi) clear = false;
-            }
-        }
-        if (clear) {
-            for (size_t i = 0; i < kNumPatchSites; ++i) {
-                const auto& site = g_resolvedSites[i];
-                if (!site.patchAddress) continue;
-                // WriteProcessBytes without its log line
-                DWORD oldProtect = 0, dummy = 0;
-                if (!VirtualProtect(site.patchAddress, kPatchSites[i].patchSize, PAGE_EXECUTE_READWRITE, &oldProtect)) continue;
-                std::memcpy(site.patchAddress, on ? kPatchSites[i].replacementBytes : kPatchSites[i].originalBytes,
-                            kPatchSites[i].patchSize);
-                FlushInstructionCache(GetCurrentProcess(), site.patchAddress, kPatchSites[i].patchSize);
-                VirtualProtect(site.patchAddress, kPatchSites[i].patchSize, oldProtect, &dummy);
-            }
-        }
-        for (size_t t = 0; t < threads.size(); ++t) {
-            if (t < n && suspended[t]) ResumeThread(threads[t]);
-            CloseHandle(threads[t]);
-        }
-        if (clear) return true;
-        Sleep(1);
-    }
+#ifdef UMM_KILN_RELEASE
+    return experiment::SetMarkers(on);
+#else
+    // The production build has no active generation.
     return false;
+#endif
 }
 } // namespace unlock_map_markers
 
-// The World Map's tiles (a 1 km detail height + fog zone pair each, 100 pairs, about 150 MiB) live in the game's UI
-// texture heap, a fixed 128 MiB set once at startup (FUN_140848130: "mov qword [rbp+0xa8], 0x08000000", the heap's
-// config). Full, the last rows never load: the map's north drawn dark, with no sea. 256 MiB holds them all. The mod
-// starts before the game's own start (the loader runs the mods first), so this lands before the heap is made; in a
-// hot reload it only takes effect at the next start. [General] PotatoPC=true in minimap_config.ini keeps the game's.
-static void RaiseMapTextureBudget(bool firstStart) {
-    if (unlock_map_markers::PotatoPcInConfig()) {
-        LogMessage("Map textures: PotatoPC=true, the game's texture memory left as it is (128 MiB)");
-        return;
+GREENEYE_MOD_START {
+    if (!greeneye::HostHasHooks(host) || host->side != kGreeneyeClient || !host->log || !host->find || !host->read) return false;
+    try {
+        wchar_t path[32768];
+        const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+        if (!length || length >= std::size(path)) return false;
+        ClientChecks checks{path, host->modDir, reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)), *host};
+#ifdef UMM_KILN_RELEASE
+#ifdef UMM_ACTIVATION_FIXTURE
+        if (ActivationFixtureStart(host)) return true;
+#else
+        if (experiment::Start(host, checks, unlock_map_markers::InstallMapKeyPanelHook)) return true;
+#endif
+#else
+        host->log(qualification::Inspect(checks));
+#endif
+    } catch (...) {
+        host->log("Compatibility preflight could not finish");
     }
-    uint8_t* p = unlock_map_markers::FindUnique(
-        "48 C7 85 A8 00 00 00 ?? ?? ?? ?? 48 C7 85 B0 00 00 00 00 00 40 00 48 C7 85 B8 00 00 00 00 00 B0 04");
-    if (!p) {
-        LogMessage("Map textures: the heap size was not found (game update?); left at the game's");
-        return;
-    }
-    uint32_t bytes = 0;
-    std::memcpy(&bytes, p + 7, sizeof(bytes));
-    constexpr uint32_t kWanted = 256u << 20;
-    if (bytes >= kWanted) return; // already raised (an earlier generation)
-    if (bytes != (128u << 20)) {
-        LogMessage("Map textures: the heap is %u MiB, not the 128 expected; left as it is", bytes >> 20);
-        return;
-    }
-    if (!WriteProcessBytes(p + 7, reinterpret_cast<const uint8_t*>(&kWanted), sizeof(kWanted))) return;
-    LogMessage("Map textures: UI texture heap raised from 128 to 256 MiB%s", firstStart ? "" : " (from the next start)");
-}
-
-// Greeneye Loader (greeneye\unlock-map-markers\unlock-map-markers.dll). With the loader's API 2
-// every hook goes through the loader, so the mod can be hot reloaded while the game runs.
-GREENEYE_MOD_START
-{
-    if (!greeneye::HostOk(host) || host->side != kGreeneyeClient) {
-        return false;
-    }
-    greeneye::UseHost(host);
-    greeneye::SetDataDir(host->modDir);
-    if (!greeneye::ClaimProcess(L"UnlockMapMarkers", host)) {
-        return false;
-    }
-    if (greeneye::Host()) {
-        unlock_map_markers::UseKeptState(static_cast<unlock_map_markers::KeptState*>(
-            host->keep("unlock-map-markers.state", sizeof(unlock_map_markers::KeptState))));
-    }
-    LogMessage("The Worst Map Mod " UMM_VERSION " loaded (Greeneye Loader%s, generation %u).",
-               greeneye::Host() ? "" : " without hooks API",
-               greeneye::Host() ? host->generation : 1u);
-    RaiseMapTextureBudget(!greeneye::Host() || host->generation <= 1u);
-    return ApplyAllPatches();
-}
-
-// Before a newer generation replaces this one: the minimap's window procedure and mouse lock are
-// given back and the Find dialog closes. The new generation sets them up again when needed.
-static bool HotPrepare() {
-    unlock_map_markers::PrepareMapKeyPanelForReload();
-    LogMessage("stopping for a reload");
-    async_io::Stop(); // its queue on disk, its thread ended before this copy goes
-    return true;
-}
-
-static bool HotReady() {
-    return unlock_map_markers::MapKeyPanelReloadReady();
-}
-
-static void HotResume() {
-    unlock_map_markers::ResumeMapKeyPanelAfterFailedReload();
-    LogMessage("the reload failed; carrying on");
-}
-
-static const GreeneyeHot kHot = {sizeof(GreeneyeHot), &HotPrepare, &HotReady, &HotResume};
-GREENEYE_MOD_HOT
-{
-    return &kHot;
-}
-
-BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID /*lpReserved*/) {
-    if (ul_reason_for_call == DLL_PROCESS_ATTACH) {
-        DisableThreadLibraryCalls(hModule);
-    }
-    return TRUE;
+    // A declined generation can remain mapped. Release its temporary catalogue now.
+    std::vector<catalogue_textures::Guid>().swap(catalogue_textures::available);
+    return false;
 }
