@@ -20,7 +20,8 @@ def inspect(exe):
     policy = (SRC / "qualification.h").read_text()
     digest = re.search(r'executableHash\[\] = "([0-9a-f]{64})"', policy)[1]
     require(hashlib.sha256(data).hexdigest() == digest, "Unsupported client SHA-256")
-    for relative, field in (("kiln/plugins/kiln-greeneye.dll", "greeneyeHash"), ("kiln/kiln-core.dll", "kilnCoreHash")):
+    for relative, field in (("kiln/plugins/kiln-greeneye.dll", "greeneyeHash"), ("kiln/kiln-core.dll", "kilnCoreHash"),
+                            ("kiln/services/kiln-ui.dll", "renderHash")):
         expected = re.search(field + r'\[\] = "([0-9a-f]{64})"', policy)[1]
         require(hashlib.sha256((exe.parent / relative).read_bytes()).hexdigest() == expected,
                 f"{relative} differs from the reviewed Kiln release")

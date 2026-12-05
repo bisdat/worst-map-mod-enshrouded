@@ -61,6 +61,15 @@ inline void WriteGuard(const char* state) {
     }
 }
 
+#ifdef UMM_TEARDOWN_EXPERIMENT
+inline bool armOnAcceptance = false;
+inline void AcceptedCrashGuard() {
+    if (!armOnAcceptance) return;
+    WriteGuard("running");
+    g_armed = true;
+    armOnAcceptance = false;
+}
+#endif
 inline void CheckCrashGuard(const GreeneyeHost* host) {
     if (KnownBuild()) return;
     char line[64]{};
@@ -77,8 +86,12 @@ inline void CheckCrashGuard(const GreeneyeHost* host) {
         g_tripped = true;
         return;
     }
+#ifdef UMM_TEARDOWN_EXPERIMENT
+    armOnAcceptance = true;
+#else
     WriteGuard("running");
     g_armed = true;
+#endif
 }
 
 // Once per generation, in one pass over the code as it was before any hook.

@@ -22,9 +22,11 @@ struct State {
     GpuSlot gpu[kSlots]{};
 };
 State* g_state{};
+kiln_frames::Clock g_clock{};
 std::mutex g_lock;
 std::array<std::vector<uint32_t>, kSlots> g_pixels;
 bool g_enabled{};
+bool g_adoptOnTick{}; // generation-local; a staged start cannot change retained slots
 std::atomic<bool> g_releaseRequested{false};
 std::atomic<bool> g_testHalls{false};
 uint64_t g_viewsFreedLast=0;
@@ -39,20 +41,52 @@ using RegistryDestroyFn=void(*)(void*);
 RegistryDestroyFn g_registryDestroy{};
 TickFn g_tick{}; DestroyFn g_destroy{}; RootDestroyFn g_rootDestroy{};
 
-void Release() { // only before native scene/root destruction, on its own thread
+#ifdef UMM_TEARDOWN_EXPERIMENT
+#define WM_TRACE(...) teardown_trace::Write(__VA_ARGS__)
+#define WM_TRACE_BEGIN() const auto invocation = teardown_trace::Invocation()
+#define WM_TRACE_ENTRY(op, pointer) TraceEntry(invocation, teardown_trace::op, pointer)
+void TraceEntry(uint32_t invocation, teardown_trace::Op op, void* pointer) {
+    if (!invocation) return;
+    const auto& state = *g_state;
+    uint64_t latest{};
+    uint32_t registered{};
+    for (size_t i = 0; i < kSlots; ++i) {
+        latest = std::max(latest, state.slots[i].lastUse);
+        const auto& gpu = state.gpu[i];
+        if (gpu.ui && (op != teardown_trace::Registry || gpu.registry == pointer)) ++registered;
+    }
+    KilnRenderGpuFrames frame{};
+    const bool available = g_clock.Read(frame);
+    teardown_trace::Write(invocation, op, uintptr_t(pointer), uintptr_t(state.root), uintptr_t(state.scene),
+                          0, state.ticket, latest, frame.next, frame.completed, available, registered);
+}
+#else
+#define WM_TRACE(...) ((void)0)
+#define WM_TRACE_BEGIN() [[maybe_unused]] constexpr uint32_t invocation = 0
+#define WM_TRACE_ENTRY(op, pointer) ((void)0)
+#endif
+
+void Release([[maybe_unused]] uint32_t invocation = 0) { // only before native scene/root destruction, on its own thread
     auto& s=*g_state;
     void* context=s.root?At<void*>(s.root,0x128):nullptr;
     const uint64_t before=context?At<uint64_t>(context,0x410):0;
     for(auto& g:s.gpu) {
-        if(g.ui)Fn<void(*)(void*,uint32_t)>(native::unregisterImage)(g.registry,g.ui);
+        if(g.ui) {
+            WM_TRACE(invocation, teardown_trace::Unregister, uintptr_t(s.root), uintptr_t(g.registry), g.image.id, g.ui, s.ticket, s.slots[&g - s.gpu].lastUse);
+            Fn<void(*)(void*,uint32_t)>(native::unregisterImage)(g.registry,g.ui);
+        }
         // A ticket owns the backing allocation; ImageView has a separate native
         // context slot. Mirror 0x0f3970: free the view BEFORE its backing ticket.
-        if(g.image.context)Fn<void(*)(void*,Image*)>(native::freeImage)(reinterpret_cast<void*>(g.image.context),&g.image);
+        if(g.image.context) {
+            WM_TRACE(invocation, teardown_trace::DropView, g.image.context, uintptr_t(g.registry), g.image.id, g.ui, s.ticket, s.slots[&g - s.gpu].lastUse);
+            Fn<void(*)(void*,Image*)>(native::freeImage)(reinterpret_cast<void*>(g.image.context),&g.image);
+        }
         g={};
     }
     const uint64_t after=context?At<uint64_t>(context,0x410):0;
     g_viewsFreedLast=before>=after?before-after:0;
     if(s.ticket && s.root) {
+        WM_TRACE(invocation, teardown_trace::ReturnTicket, uintptr_t(s.root), 0, 0, 0, s.ticket);
         Fn<void(*)(void*,uint32_t*)>(native::release)(At<void*>(s.root,0x160),&s.ticket);
         ++s.releases;
     }
@@ -115,20 +149,33 @@ bool Upload(size_t index) {
 }
 void Tick(void* scene) {
     auto& s=*g_state;
+    KilnRenderGpuFrames clock{};
+    if (!g_clock.Read(clock)) return;
+    if (g_adoptOnTick) {
+        // TickHook holds this active generation's lease. Pending pixel buffers
+        // belonged to the previous DLL and cannot be uploaded by this one.
+        for (auto& slot : s.slots) {
+            slot.queued = false;
+            slot.pending = 0;
+        }
+        g_wanted = g_wanted || s.ticket != 0;
+        g_adoptOnTick = false;
+    }
     if(g_releaseRequested && s.ticket && s.scene==scene){
-        const uint64_t frame=At<uint64_t>(s.graphics,0x570);
         bool idle=true;
-        for(const auto& slot:s.slots)if(!hd_pool_policy::Retired(slot,frame,s.framesInFlight))idle=false;
+        for(const auto& slot:s.slots)if(!hd_pool_policy::Retired(slot,clock.next,clock.completed))idle=false;
         if(idle){Release();g_releaseRequested=false;return;}
     }
     if(s.error || !g_wanted || g_releaseRequested)return;
     if(!s.ticket && !Allocate(scene))return;
     if(s.scene!=scene)return;
-    s.frame=At<uint64_t>(s.graphics,0x570);
-    if(s.lastTick==s.frame)return;
+    s.frame=clock.next;
+    if(s.lastTick>=s.frame)return;
     s.lastTick=s.frame;
     uint32_t uploaded=0;
     for(size_t i=0;i<kSlots && uploaded<hd_pool_policy::kUploadsPerFrame;++i)if(s.slots[i].queued) {
+        const auto& slot = s.slots[i];
+        if (slot.valid && (!slot.lastUse || slot.lastUse >= clock.next || slot.lastUse > clock.completed)) continue;
         if(!Upload(i)) {
             s.error=3;
             if(g_log)g_log("Hollow Halls GPU pool: upload failed; plain maps, no retry");
@@ -156,24 +203,43 @@ void TickHook(void* scene,const void* description) {
     g_tick(scene,description);
 }
 void DestroyHook(void** scene) {
-    greeneye::Lease lease;
-    if(lease && g_enabled){std::lock_guard lock(g_lock);if(*scene==g_state->scene)Release();}
+    greeneye::Lease lease(false); // teardown must never initiate marker work
+    WM_TRACE_BEGIN();
+    if (lease && g_enabled) {
+        std::lock_guard lock(g_lock);
+        WM_TRACE_ENTRY(Scene, *scene);
+        if (*scene == g_state->scene) Release(invocation);
+    }
+    WM_TRACE(invocation, teardown_trace::Forward);
     g_destroy(scene);
+    WM_TRACE(invocation, teardown_trace::Returned);
 }
 uint64_t RootDestroyHook(void* root) {
-    greeneye::Lease lease;
-    if(lease && g_enabled){std::lock_guard lock(g_lock);if(root==g_state->root)Release();}
-    return g_rootDestroy(root);
+    greeneye::Lease lease(false); // teardown must never initiate marker work
+    WM_TRACE_BEGIN();
+    if (lease && g_enabled) {
+        std::lock_guard lock(g_lock);
+        WM_TRACE_ENTRY(Root, root);
+        if (root == g_state->root) Release(invocation);
+    }
+    WM_TRACE(invocation, teardown_trace::Forward);
+    const auto result = g_rootDestroy(root);
+    WM_TRACE(invocation, teardown_trace::Returned);
+    return result;
 }
 void RegistryDestroyHook(void* registry) {
-    greeneye::Lease lease;
+    greeneye::Lease lease(false); // teardown must never initiate marker work
+    WM_TRACE_BEGIN();
     if(lease && g_enabled){
         std::lock_guard lock(g_lock);
+        WM_TRACE_ENTRY(Registry, registry);
         // The native destructor frees its table. Do not unregister later through
         // this pointer; surviving images can register in the replacement table.
         for(auto& g:g_state->gpu)if(g.registry==registry){g.registry=nullptr;g.ui=0;}
     }
+    WM_TRACE(invocation, teardown_trace::Forward);
     g_registryDestroy(registry);
+    WM_TRACE(invocation, teardown_trace::Returned);
 }
 void* Registry(void* widget) {
     auto* header=At<uint8_t*>(widget,8);
@@ -200,7 +266,7 @@ uint32_t Request(void* widget,const uint32_t* pixels,uint64_t key,int owner=0) {
     (void)owner;
     if(!g_enabled || !widget || !key)return 0;
     std::lock_guard lock(g_lock);auto& s=*g_state;
-    if(s.error || g_releaseRequested)return 0;
+    if(g_adoptOnTick || s.error || g_releaseRequested)return 0;
 #ifdef UMM_DEV_BRIDGE
     // Read-only measurement during actual UI construction (where g_uiCtx is valid).
     if(g_uiCtx){
@@ -215,13 +281,15 @@ uint32_t Request(void* widget,const uint32_t* pixels,uint64_t key,int owner=0) {
     if(!registry)return 0;
     g_wanted=true;
     if(!s.ticket)return 0;
-    const uint64_t frame=At<uint64_t>(s.graphics,0x570);
+    KilnRenderGpuFrames clock{};
+    if (!g_clock.Read(clock) || clock.next < s.lastTick) return 0;
+    const auto frame = clock.next;
     int index=hd_pool_policy::Find(s.slots,key);
 #ifdef UMM_DEV_BRIDGE
     if(index>=0 || !pixels)OwnerCount(owner,frame,false);
 #endif
     if(index>=0){
-        auto& slot=s.slots[index];slot.lastUse=frame;
+        auto& slot=s.slots[index];
         if(slot.queued || !slot.valid || frame<=slot.readyFrame)return 0;
         auto& g=s.gpu[index];
         if(g.registry && g.registry!=registry)return 0; // never use a handle in a different registry
@@ -233,16 +301,17 @@ uint32_t Request(void* widget,const uint32_t* pixels,uint64_t key,int owner=0) {
         }
         if(At<uint32_t>(registry,0x35304))Fn<void(*)(void*,uint32_t,const Image*)>(native::bindImage)
             (At<void*>(registry,0x10),At<uint32_t>(registry,0x35300)+(g.ui&0xfffff),&g.image);
+        slot.lastUse = std::max(slot.lastUse, frame); // Stamp every handoff to this frame’s draw list.
         ++s.hits;return g.ui;
     }
     if(!pixels)return 0;
-    index=hd_pool_policy::Victim(s.slots,frame,s.framesInFlight);
+    index=hd_pool_policy::Victim(s.slots,frame,clock.completed);
 #ifdef UMM_DEV_BRIDGE
     OwnerCount(owner,frame,index<0);
 #endif
     if(index<0){++s.deferred;return 0;}
     g_pixels[index].assign(pixels,pixels+size_t(kPixels)*kPixels);
-    auto& slot=s.slots[index];slot.pending=key;slot.queued=true;slot.lastUse=frame;
+    auto& slot=s.slots[index];slot.pending=key;slot.queued=true;
     return 0;
 }
 bool Available() { std::lock_guard lock(g_lock); return g_enabled && g_state && !g_state->error; }
@@ -298,6 +367,20 @@ int Control(const char* action,const char* target,char* out,uint32_t cap) {
     return n>0 && uint32_t(n)<cap?1:-4;
 }
 #endif
+bool StageHooks(const GreeneyeHost& host) {
+    // The old pool uses a different frame-number domain.
+    g_state=static_cast<State*>(host.keep("halls.gpu-pool.kiln-v8",sizeof(State)));
+    if(!g_state)return false;
+    g_adoptOnTick = true;
+    g_tick=reinterpret_cast<TickFn>(host.hook(map_natives::At(native::sceneTick.rva),reinterpret_cast<void*>(TickHook),16,nullptr,0));
+    g_destroy=reinterpret_cast<DestroyFn>(host.hook(map_natives::At(native::viewDestroy.rva),reinterpret_cast<void*>(DestroyHook),12,nullptr,0));
+    g_rootDestroy=reinterpret_cast<RootDestroyFn>(host.hook(map_natives::At(native::rootDestroy.rva),reinterpret_cast<void*>(RootDestroyHook),18,nullptr,0));
+    g_registryDestroy=reinterpret_cast<RegistryDestroyFn>(host.hook(map_natives::At(native::registryDestroy.rva),reinterpret_cast<void*>(RegistryDestroyHook),16,nullptr,0));
+    g_enabled=g_tick && g_destroy && g_rootDestroy && g_registryDestroy;
+    if(g_log)g_log("Hollow Halls GPU pool: %s; native UI loader bypassed",g_enabled?"ready":"hooks unavailable");
+    return g_enabled;
+}
+
 bool Init() {
 #ifdef UMM_DISABLE_HD_POOL
     if(g_log)g_log("Hollow Halls GPU pool: disabled for character-preview isolation; no pool hooks installed");
@@ -310,18 +393,15 @@ bool Init() {
     map_natives::Ensure(greeneye::Host(),g_log);
     for(auto* e:entries)if(!map_natives::At(e->rva))return false;
     auto* host=greeneye::Host();
-    g_state=static_cast<State*>(host->keep("halls.gpu-pool.v2",sizeof(State)));
-    if(!g_state)return false;
-    // Transient upload buffers belong to the old DLL. Keep only finished GPU contents.
-    for(auto& slot:g_state->slots){slot.queued=false;slot.pending=0;}
-    g_wanted=g_state->ticket!=0;
-    g_tick=reinterpret_cast<TickFn>(host->hook(map_natives::At(native::sceneTick.rva),reinterpret_cast<void*>(TickHook),16,nullptr,0));
-    g_destroy=reinterpret_cast<DestroyFn>(host->hook(map_natives::At(native::viewDestroy.rva),reinterpret_cast<void*>(DestroyHook),12,nullptr,0));
-    g_rootDestroy=reinterpret_cast<RootDestroyFn>(host->hook(map_natives::At(native::rootDestroy.rva),reinterpret_cast<void*>(RootDestroyHook),18,nullptr,0));
-    g_registryDestroy=reinterpret_cast<RegistryDestroyFn>(host->hook(map_natives::At(native::registryDestroy.rva),reinterpret_cast<void*>(RegistryDestroyHook),16,nullptr,0));
-    g_enabled=g_tick && g_destroy && g_rootDestroy && g_registryDestroy;
-    if(g_log)g_log("Hollow Halls GPU pool: %s; native UI loader bypassed",g_enabled?"ready":"hooks unavailable");
-    return g_enabled;
+    if (!host || !host->keep) return false;
+#ifndef UMM_TEARDOWN_EXPERIMENT
+    g_clock = kiln_frames::FromHost(*host);
+#endif
+    if (!g_clock.owner) return false;
+    return StageHooks(*host);
 #endif
 }
+#undef WM_TRACE
+#undef WM_TRACE_BEGIN
+#undef WM_TRACE_ENTRY
 } // namespace hdpool

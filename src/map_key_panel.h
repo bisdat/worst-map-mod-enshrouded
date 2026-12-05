@@ -2,7 +2,13 @@
 
 #include <cstdint>
 
+#ifdef UMM_TEARDOWN_EXPERIMENT
+namespace kiln_frames { struct Clock; }
+#endif
 namespace unlock_map_markers {
+#ifdef UMM_TEARDOWN_EXPERIMENT
+void UseExperimentalFrameClock(kiln_frames::Clock clock);
+#endif
 
 using LogFn = void (*)(const char* fmt, ...);
 

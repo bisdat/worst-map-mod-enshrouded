@@ -39,6 +39,10 @@
 #include "async_io.h" // the saves are written off the game's thread
 #include "map_control.h"
 #include "hd_pool_policy.h"
+#include "kiln_frame_clock.h"
+#ifdef UMM_TEARDOWN_EXPERIMENT
+#include "teardown_trace.h"
+#endif
 #include "map_natives.h"
 #include "ui_mesh.h" // smooth chest silhouettes (shared with Find and Quick Deposit)
 #include "player_markers.h"
@@ -47,6 +51,7 @@
 #include "chest_halls.h"
 #include "chest_loot_ids.h"
 #include "catalogue_textures.h"
+#include "explored_pins.h"
 #include "ore_deposits.h"
 #include "creature_templates.h"
 #include <iterator>
@@ -897,6 +902,7 @@ enum class FogRevealMode : int {
 };
 
 FogRevealMode g_fogRevealMode = FogRevealMode::ExploredOnly;
+bool g_applyInitialFog = false;
 bool g_fogModeFromHotReload = false; // the running mode came from the previous generation (else minimap_config.ini's)
 uint8_t* g_fogColorSite = nullptr;
 uint8_t* g_fogAlphaSite = nullptr;
@@ -1870,7 +1876,7 @@ bool GameIconUnderCursor(int32_t* x = nullptr, int32_t* z = nullptr) {
 // (GameIconUnderCursor), else its own icon with a known height (NoteModHoverPosition). 0 when neither (a waypoint has
 // no height). Game thread only (the map's frame).
 bool ModIconHeight(double* xyz);
-extern "C" __declspec(dllexport) int MapHoveredIcon(double* xyz) {
+int ReadHoveredIcon(double* xyz) {
     if (!g_hookInstalled || !xyz) return 0;
     if (GameIconUnderCursor()) {
         __try {
@@ -1885,6 +1891,13 @@ extern "C" __declspec(dllexport) int MapHoveredIcon(double* xyz) {
         }
     }
     return ModIconHeight(xyz) ? 1 : 0;
+}
+extern "C" __declspec(dllexport) int MapHoveredIcon(double* xyz) {
+#ifdef UMM_TEARDOWN_EXPERIMENT
+    greeneye::Lease lease;
+    if (!lease) return 0;
+#endif
+    return ReadHoveredIcon(xyz);
 }
 // The game's "People & Places" legend at the top left (its row of icons under the title): the same
 DrawExclusion g_legendBox;
@@ -4600,7 +4613,7 @@ void RemoveChestsFromUiArrays(uint8_t* client) {
 namespace halls { bool ExploredInHall(float x, float z, bool& inCorner); } // halls.inl
 
 bool IsPositionExploredByCharacter(uint8_t* client, int32_t wx, int32_t wz) {
-    if (!client) return true;
+    if (!client) return false;
     // The Hollow Halls are carved in the world's north-west corner, where the game's fog never clears: a hall counts
     // as explored once you're in it, so its chests and notes show there as the island's do where you've been
     bool inCorner = false;
@@ -4609,35 +4622,19 @@ bool IsPositionExploredByCharacter(uint8_t* client, int32_t wx, int32_t wz) {
     // GameClient is at (client - 0x1f0), so GameClient + 0x480af0 == client + 0x480900 holds clientWorld;
     // [clientWorld + 0x3df8] == client, and fow is pointed to by [clientWorld + 0x3e10].
     uint8_t* clientWorld = GetClientWorld(client);
-    if (!clientWorld) return true;
+    if (!clientWorld) return false;
     if (*reinterpret_cast<uint8_t**>(clientWorld + 0x3df8) != client) {
-        return true;
+        return false;
     }
     uint8_t* fow = *reinterpret_cast<uint8_t**>(clientWorld + 0x3e10);
-    if (!fow) return true;
+    if (!fow) return false;
 
     float worldZ = *reinterpret_cast<float*>(fow + 0x04);
     uint32_t chunksX = *reinterpret_cast<uint32_t*>(fow + 0x08);
     uint32_t chunksZ = *reinterpret_cast<uint32_t*>(fow + 0x0c);
     uint8_t* bitmap = *reinterpret_cast<uint8_t**>(fow + 0x18);
     uint64_t totalChunks = *reinterpret_cast<uint64_t*>(fow + 0x20);
-    if (!bitmap || chunksX == 0 || chunksZ == 0 || chunksX > 256 || chunksZ > 256 ||
-        totalChunks < static_cast<uint64_t>(chunksX) * chunksZ) {
-        return true;
-    }
-
-    int32_t px = wx >> 3;
-    int32_t pz = static_cast<int32_t>(worldZ - static_cast<float>(wz)) >> 3;
-    int32_t maxPx = static_cast<int32_t>(chunksX << 5);
-    int32_t maxPz = static_cast<int32_t>(chunksZ << 5);
-    if (px < 0 || pz < 0 || px >= maxPx || pz >= maxPz) return false;
-
-    uint32_t cx = static_cast<uint32_t>(px) >> 5;
-    uint32_t cz = static_cast<uint32_t>(pz) >> 5;
-    uint32_t lx = static_cast<uint32_t>(px) & 0x1fu;
-    uint32_t lz = static_cast<uint32_t>(pz) & 0x1fu;
-    size_t offset = (static_cast<size_t>(cz * chunksX + cx) << 10) + (static_cast<size_t>(lz) << 5) + lx;
-    return bitmap[offset] >= 64u;
+    return explored_pins::At(bitmap, worldZ, chunksX, chunksZ, totalChunks, wx, wz);
 }
 
 // The quest answers below are the game's own lookups, asked for every marker every frame (the World Map's pass, the
@@ -4985,7 +4982,7 @@ bool IsMarkerUndiscovered(const uint8_t* m, uint32_t origHash) {
 }
 
 bool IsMarkerExplored(uint8_t* client, const uint8_t* m, uint32_t origHash) {
-    if (!client || !m) return true;
+    if (!client || !m) return false;
     // A quest you have (its pin or its area circle) shows even in unexplored fog, like vanilla: it is where to go
     if (origHash == 0xafce0c5fu || origHash == 0x454e24f2u) {
         uint32_t id08 = IsSlotSaved(m) ? *reinterpret_cast<const uint32_t*>(m + 0x4c) : 0u;
@@ -5009,7 +5006,11 @@ bool IsMarkerExplored(uint8_t* client, const uint8_t* m, uint32_t origHash) {
 // Pins: EXPLORED shows a marker where you have been, and never hides one the game itself shows (a place it
 // knows of in land still fogged). Reported by secretroff.
 bool IsMarkerShownForExploredPins(uint8_t* client, const uint8_t* m, uint32_t origHash) {
-    return GameShowsMarker(m[0x35]) || IsMarkerExplored(client, m, origHash);
+    if (!m) return false;
+    const auto uid = *reinterpret_cast<const uint32_t*>(m);
+    // An injected chest's visible byte describes our own row, not a vanilla discovery.
+    if ((uid & 0xFFFF0000u) != kChestMarkerUidPrefix && GameShowsMarker(m[0x35])) return true;
+    return IsMarkerExplored(client, m, origHash);
 }
 
 // The waypoint stand-in's own type: the locked Fast Travel look is still a Fast Travel Point
@@ -16635,6 +16636,10 @@ void PlayStateUiHook() {
     }
     greeneye::Lease lease;
     if (lease) {
+        if (g_applyInitialFog) {
+            g_applyInitialFog = false;
+            ApplyFogRevealMode(g_fogRevealMode);
+        }
         PollModOffKey();
         SyncWorldMapMode();
         if (g_keyVanillaOffPending && (!g_vanillaWorldMap || SetVanillaWorldMap(false))) {
@@ -18115,6 +18120,9 @@ extern "C" __declspec(dllexport) int MapNativeControl(const char* action, const 
 #endif
 #include "map_native_filters.inl"
 
+#ifdef UMM_TEARDOWN_EXPERIMENT
+void UseExperimentalFrameClock(kiln_frames::Clock clock) { hdpool::g_clock = clock; }
+#endif
 bool InstallMapKeyPanelHook(LogFn logger) {
     g_log = logger;
     if (g_hookInstalled) return true;
@@ -18271,7 +18279,8 @@ bool InstallMapKeyPanelHook(LogFn logger) {
     }
 
     g_fogModeFromHotReload = g_kept && g_kept->valid;
-    ApplyFogRevealMode((g_kept && g_kept->valid) ? static_cast<FogRevealMode>(g_kept->fogMode) : g_fogRevealMode);
+    if (g_fogModeFromHotReload) g_fogRevealMode = static_cast<FogRevealMode>(g_kept->fogMode);
+    g_applyInitialFog = true; // only the accepted UI generation may write the game or kept state
 
     // doPlayStateUi: "mov r11, rsp; push rbp; lea rbp, [r11-218h]; sub rsp, 310h" (18 bytes).
     if (fnPlayStateUiTail) {
@@ -18376,6 +18385,12 @@ bool InstallMapKeyPanelHook(LogFn logger) {
             g_origMarkerMenuBuild = orig;
     }
     if (!g_origMarkerMenuBuild && g_log) g_log("MapKeyPanel: the marker menu's builder was not found; chest pins keep Remove Marker");
+#ifdef UMM_TEARDOWN_EXPERIMENT
+    if (!g_origPlayStateUi || !g_origWorldMapInput || !g_origGetMarkerType) {
+        if (g_log) g_log("MapKeyPanel: required HUD, input or marker hook unavailable");
+        return false;
+    }
+#endif
     g_hookInstalled = true;
     if (g_log) {
         g_log("MapKeyPanel: hooks installed%s: drawMapFilterMenu=%p worldMapInput=%p updateViewport=%p getMarkerType=%p playStateUi=%p markerIcon=%p",
@@ -18430,7 +18445,10 @@ uint64_t g_reloadAskedAt = 0;
 bool MapKeyPanelReloadReady() {
     return chest_glow::g_proxyCount == 0 || GetTickCount64() - g_reloadAskedAt > 2000ULL;
 }
-void ResumeMapKeyPanelAfterFailedReload() { InterlockedExchange(&chest_glow::g_dropProxies, 0); }
+void ResumeMapKeyPanelAfterFailedReload() {
+    desk::g_edgeStopping = false;
+    InterlockedExchange(&chest_glow::g_dropProxies, 0);
+}
 
 void PrepareMapKeyPanelForReload() {
     InterlockedExchange(&chest_glow::g_dropProxies, 1); // G G's creature copies go with this generation

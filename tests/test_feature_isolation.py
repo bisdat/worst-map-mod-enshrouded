@@ -8,6 +8,20 @@ start = (src / "main.cpp").read_text()
 pool = (src / "hd_pool.inl").read_text()
 halls = (src / "halls.inl").read_text()
 
+# The experiment has its own accepted-generation path. Inspect the production translation unit.
+def production_lines(source):
+    active = [True]
+    for line in source.splitlines(keepends=True):
+        if line.startswith("#ifdef "):
+            active.append(line.split()[1] not in {"UMM_TEARDOWN_EXPERIMENT", "UMM_ACTIVATION_FIXTURE"})
+        elif line.startswith("#else"):
+            active[-1] = not active[-1]
+        elif line.startswith("#endif"):
+            active.pop()
+        elif all(active):
+            yield line
+
+start = "".join(production_lines(start))
 assert "qualification::Inspect(checks)" in start
 assert "return true;" not in start.split("GREENEYE_MOD_START {")[1]
 for call in ("VirtualProtect", "ClaimProcess", "RaiseMapTextureBudget", "ApplyAllPatches",

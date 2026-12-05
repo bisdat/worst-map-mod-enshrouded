@@ -14,17 +14,19 @@ struct Checks {
     bool Geography() { return Next(2); }
     bool Textures() { return Next(3); }
     bool Markers() { return Next(4); }
+    bool RenderInterface() { return Next(6); }
+    bool RenderProvider() { return Next(7); }
     bool Bindings() { return Next(5); }
 };
 
 int main() {
     const char* messages[] = {"Unsupported Kiln", "Unsupported executable", "Missing or changed", "Unreadable active",
-                              "Marker sites", "Required map", "Offline target recognised. Activation withheld"};
-    for (int fail = 0; fail <= 6; ++fail) {
+                              "Marker sites", "Required map", "Kiln bridge", "Unsupported Kiln render provider", "Offline target recognised. Activation withheld"};
+    for (int fail = 0; fail <= 8; ++fail) {
         Checks checks{fail};
         auto* result = qualification::Inspect(checks);
         assert(!std::strncmp(result, messages[fail], std::strlen(messages[fail])));
-        assert(checks.visited == std::min(fail + 1, 6));
+        assert(checks.visited == std::min(fail + 1, 8));
     }
-    std::puts("PASS: six injected preflight failures and all-checks-pass publication refusal");
+    std::puts("PASS: eight injected preflight failures and all-checks-pass publication refusal");
 }

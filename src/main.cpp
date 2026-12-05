@@ -5,6 +5,10 @@
 #pragma comment(lib, "bcrypt.lib")
 
 #include "qualification.h"
+#include "kiln_frame_clock.h"
+#ifdef UMM_TEARDOWN_EXPERIMENT
+#include "teardown_trace.h"
+#endif
 #include "client_27093864.h"
 #include "ore_deposits.h"
 #include "map_natives_table.h"
@@ -32,6 +36,7 @@ struct ClientChecks {
     std::filesystem::path exe, mod;
     uint8_t* base;
     const GreeneyeHost& host;
+    kiln_frames::Clock clock{};
 
     bool Host() const {
         // API 2 has no version-string service. Identify the loaded release by the actual module paths.
@@ -46,6 +51,18 @@ struct ClientChecks {
                 reinterpret_cast<LPCWSTR>(host.find), &provider)) return false;
         return host.apiVersion == 2 && matches(provider, qualification::greeneyeHash) &&
             matches(GetModuleHandleW(L"kiln-core.dll"), qualification::kilnCoreHash);
+    }
+    bool RenderInterface() {
+        clock = kiln_frames::FromHost(host);
+        return clock.owner && clock.render;
+    }
+    bool RenderProvider() const {
+        HMODULE provider{};
+        wchar_t path[32768];
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(clock.render->gpu_frames), &provider)) return false;
+        const auto length = GetModuleFileNameW(provider, path, static_cast<DWORD>(std::size(path)));
+        return length && length < std::size(path) && MatchesSha256(path, qualification::renderHash);
     }
     bool Executable() const {
         auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
@@ -110,10 +127,25 @@ struct ClientChecks {
 };
 } // namespace
 
+#ifdef UMM_TEARDOWN_EXPERIMENT
+#include "experimental_activation.h"
+GREENEYE_MOD_HOT {
+#ifdef UMM_ACTIVATION_FIXTURE
+    ActivationFixtureHot();
+#endif
+    static const GreeneyeHot callbacks{sizeof(GreeneyeHot), experiment::Prepare,
+        unlock_map_markers::MapKeyPanelReloadReady, experiment::Resume};
+    return &callbacks;
+}
+#endif
 namespace unlock_map_markers {
-bool SetMarkerUnlockPatches(bool) {
-    // No published generation owns these sites.
+bool SetMarkerUnlockPatches(bool on) {
+#ifdef UMM_TEARDOWN_EXPERIMENT
+    return experiment::SetMarkers(on);
+#else
+    // The production build has no active generation.
     return false;
+#endif
 }
 } // namespace unlock_map_markers
 
@@ -124,7 +156,15 @@ GREENEYE_MOD_START {
         const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
         if (!length || length >= std::size(path)) return false;
         ClientChecks checks{path, host->modDir, reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)), *host};
+#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_ACTIVATION_FIXTURE
+        if (ActivationFixtureStart(host)) return true;
+#else
+        if (experiment::Start(host, checks, unlock_map_markers::InstallMapKeyPanelHook)) return true;
+#endif
+#else
         host->log(qualification::Inspect(checks));
+#endif
     } catch (...) {
         host->log("Compatibility preflight could not finish");
     }

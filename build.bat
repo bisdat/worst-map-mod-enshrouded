@@ -12,6 +12,11 @@ if not exist "%GREENEYE_COMMON%\greeneye.h" (
     exit /b 1
 )
 
+if not exist "%KILN_ABI_DIR%\kiln_greeneye.h" (
+    echo Set KILN_ABI_DIR to the verified Kiln dev.32.20 native/core/abi directory.
+    exit /b 1
+)
+
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (
     echo Failed to initialize VS2022 x64 build environment
@@ -25,7 +30,7 @@ if not exist build mkdir build
 echo Compiling unlock-map-markers.dll...
 rem The version in the log: mod.json's
 for /f "tokens=2 delims=:, " %%v in ('findstr /c:"\"version\"" mod.json') do set "UMM_VER=%%~v"
-cl /nologo /std:c++20 /O2 /EHsc /MT /LD /W4 /utf-8 /DUMM_VERSION=\"%UMM_VER%\" /I "%GREENEYE_COMMON%" ^
+cl /nologo /std:c++20 /O2 /EHsc /MT /LD /W4 /utf-8 /DUMM_VERSION=\"%UMM_VER%\" /I "%GREENEYE_COMMON%" /I "%KILN_ABI_DIR%" ^
     src\main.cpp src\map_key_panel.cpp src\scan.cpp src\lang.cpp ^
     /Fo:build\ ^
     /Fe:bin\loader\unlock-map-markers.dll ^
