@@ -1,4 +1,4 @@
-# Worst Map 1.3.58-kiln.1
+# Worst Map 1.3.58-kiln.2
 
 Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profile. Use one copy of Worst Map. The client must match Enshrouded 27093864 and Kiln 0.2.0-dev.32.20 with its built-in Greeneye API 2 host. The archive contains the client mod and its data. Profile activation is sufficient for a normal launch.
 
