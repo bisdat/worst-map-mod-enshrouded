@@ -86,6 +86,5 @@ def report(releases, comparison):
 
 
 if __name__ == "__main__":
-    releases = api("releases?per_page=100", "--paginate", "--slurp", "--jq",
-                   "[.[][] | {tag_name, published_at, draft, id, body}]")
-    print(report(releases, api))
+    pages = api("releases?per_page=100", "--paginate", "--slurp")
+    print(report([r for page in pages for r in page], api))
