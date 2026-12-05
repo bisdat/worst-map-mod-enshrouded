@@ -144,6 +144,15 @@ bool ActivationFixtureStart(const GreeneyeHost* host) {
         std::memcpy(scratch+qualification::markerRvas[i],spec.originalBytes,spec.patchSize);
         std::memcpy(scratch+i*128,spec.originalBytes,spec.patchSize);
     }
+    // An older Worst Map can leave this marker after a short session. Use
+    // the scratch process timestamp, just as the legacy guard does.
+    const auto guardPath = std::filesystem::path(host->modDir) / L"untested-build.txt";
+    char legacyMarker[64]{};
+    if (fullPanel || Mode(L"mismatch")) {
+        std::snprintf(legacyMarker, sizeof(legacyMarker), "%08lx running v1.3.60",
+                      map_natives::Nt()->FileHeader.TimeDateStamp);
+        std::ofstream(guardPath) << legacyMarker << '\n';
+    }
     Checks checks{scratch};
     static GreeneyeHost imageHost;
     static KilnRenderApi imageRender{};
@@ -154,6 +163,12 @@ bool ActivationFixtureStart(const GreeneyeHost* host) {
     imageHost=*host;
     if(fullPanel) imageHost.find=FindInClient;
     bool ok=experiment::Start(&imageHost,checks,fullPanel?StageFullPanel:StagePanel);
+    if (fullPanel || Mode(L"mismatch")) {
+        std::string line;
+        assert(std::getline(std::ifstream(guardPath), line) && line == legacyMarker);
+        assert(ok == fullPanel && map_natives::KnownBuild(&imageHost) == fullPanel);
+        assert(!map_natives::armOnAcceptance);
+    }
     if (experimental_markers::sites.address[0]) Snapshot("stage");
     return ok;
 }

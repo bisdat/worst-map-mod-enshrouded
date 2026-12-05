@@ -37,8 +37,16 @@ inline IMAGE_NT_HEADERS64* Nt() {
     return reinterpret_cast<IMAGE_NT_HEADERS64*>(exe + reinterpret_cast<IMAGE_DOS_HEADER*>(exe)->e_lfanew);
 }
 
+#ifdef UMM_KILN_RELEASE
+// Each DLL generation has its own token. Only the completed Kiln preflight sets this.
+inline const void* qualifiedToken = nullptr;
+#endif
+
 // The reference build, or the same image with Steam's DRM wrapper (.bind) stripped off, which only shortens it.
-inline bool KnownBuild() {
+inline bool KnownBuild(const GreeneyeHost* host) {
+#ifdef UMM_KILN_RELEASE
+    if (qualifiedToken && host && host->token == qualifiedToken) return true;
+#endif
 #ifdef UMM_DEV_BRIDGE
     // Dev builds can act as if the game had been patched.
     if (GetFileAttributesA(greeneye::DataPath("pretend-untested.txt")) != INVALID_FILE_ATTRIBUTES) return false;
@@ -71,7 +79,7 @@ inline void AcceptedCrashGuard() {
 }
 #endif
 inline void CheckCrashGuard(const GreeneyeHost* host) {
-    if (KnownBuild()) return;
+    if (KnownBuild(host)) return;
     char line[64]{};
     FILE* f = nullptr;
     if (fopen_s(&f, greeneye::DataPath("untested-build.txt"), "rb") == 0 && f) {
@@ -172,7 +180,7 @@ inline void Ensure(const GreeneyeHost* host, void (*log)(const char*, ...)) {
         }
     }
     if (log) {
-        if (missing.empty()) log("Native features: all %zu functions found%s", count, KnownBuild() ? "" : " on this untested game build");
+        if (missing.empty()) log("Native features: all %zu functions found%s", count, KnownBuild(host) ? "" : " on this untested game build");
         else log("Native features: %s not found; what needs them stays off", missing.c_str());
     }
 }

@@ -101,6 +101,7 @@ bool Start(const GreeneyeHost* host, Checks& checks, Panel&& panel) {
         return false;
     }
     greeneye::SetDataDir(host->modDir);
+    map_natives::qualifiedToken = host->token;
     UseExperimentalFrameClock(checks.clock);
     if (!Stage(host, checks.base, panel, !VanillaWorldMapInConfig())) {
         host->log("Worst Map declined: panel staging failed");
