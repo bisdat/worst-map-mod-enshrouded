@@ -1,0 +1,5 @@
+/std:c++20
+/EHsc
+/MT
+/utf-8
+/DUMM_KILN_RELEASE

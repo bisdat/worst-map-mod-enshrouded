@@ -1,0 +1,49 @@
+name: Publish approved Worst Map prerelease
+on:
+  push:
+    tags: ['v*-kiln.*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'bisdat/worst-map-mod-enshrouded' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    outputs:
+      tag_object: ${{ steps.approval.outputs.tag_object }}
+      verifier: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: main
+          persist-credentials: false
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: approval
+        run: python3 ci/publish.py "$GITHUB_REF_NAME" --dry-run
+        env:
+          APPROVAL_EVENT_SHA: ${{ github.event.after }}
+          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.verify.outputs.verifier }}
+          persist-credentials: false
+      - run: python3 ci/publish.py "$GITHUB_REF_NAME" --expected-object "$VERIFIED_OBJECT"
+        env:
+          VERIFIED_OBJECT: ${{ needs.verify.outputs.tag_object }}
+          APPROVAL_EVENT_SHA: ${{ github.event.after }}
+          GH_TOKEN: ${{ github.token }}
