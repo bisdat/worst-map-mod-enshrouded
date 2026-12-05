@@ -66,3 +66,9 @@ The read-only job resolves the annotation and verifies the successful candidate 
 Candidates have a requested retention of **30 days**, subject to repository retention limits and manual deletion. Download promptly and complete gameplay and tagging before expiry. An expired or deleted Actions artifact blocks publication even when a local copy survives. Before tagging, a fresh trusted build needs its own run metadata, gameplay test and approval. If the tag already exists, preserve it and prepare a new, unused version for that process. Never substitute a rebuild under the old approval.
 
 For a read-only check of an existing approval, run `python3 ci/publish.py "$tag" --dry-run` with GitHub CLI credentials that can read this fork's Actions artifacts. Offline publication tests use simulated GitHub responses. Real runner permissions, retention, uploads and release downloads are exercised by hosted Actions.
+
+## Weekly Kiln update report
+
+Every Monday at 09:17 UTC, the [weekly workflow](https://github.com/bisdat/worst-map-mod-enshrouded/actions/workflows/weekly-kiln.yml) compares the target in `ci/inputs.py` with the most recently published Kiln release, including prereleases. Open the run summary for upstream evidence and suggested Worst Map checks. Use **Run workflow** for an on-demand report.
+
+The report reads intervening release notes and compares changed source paths from the pin to the latest tag. Keyword matches are prompts for review. The workflow has read-only access and makes no changes to the target or packages.
