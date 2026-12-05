@@ -41,7 +41,7 @@ using RegistryDestroyFn=void(*)(void*);
 RegistryDestroyFn g_registryDestroy{};
 TickFn g_tick{}; DestroyFn g_destroy{}; RootDestroyFn g_rootDestroy{};
 
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 #define WM_TRACE(...) teardown_trace::Write(__VA_ARGS__)
 #define WM_TRACE_BEGIN() const auto invocation = teardown_trace::Invocation()
 #define WM_TRACE_ENTRY(op, pointer) TraceEntry(invocation, teardown_trace::op, pointer)
@@ -394,7 +394,7 @@ bool Init() {
     for(auto* e:entries)if(!map_natives::At(e->rva))return false;
     auto* host=greeneye::Host();
     if (!host || !host->keep) return false;
-#ifndef UMM_TEARDOWN_EXPERIMENT
+#ifndef UMM_KILN_RELEASE
     g_clock = kiln_frames::FromHost(*host);
 #endif
     if (!g_clock.owner) return false;

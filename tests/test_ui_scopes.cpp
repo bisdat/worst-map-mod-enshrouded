@@ -75,7 +75,7 @@ void BindNative(const hdpool::native::Entry& entry, F callback) {
 }
 
 int CheckRetirement(bool sceneFirst, uint64_t done, bool available, bool registryFirst) {
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
     assert(teardown_trace::Open(L"."));
 #endif
     hdpool::State pool{};
@@ -243,7 +243,7 @@ void CheckBaitReplay() {
 }
 
 int main(int argc, char** argv) {
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
     if (argc == 2 && !std::strcmp(argv[1], "--marker-publication")) {
         const bool ownsMarkers = unlock_map_markers::SetMarkerUnlockPatches(true);
         std::printf("fork marker publication returned %s\n", ownsMarkers ? "true" : "false");

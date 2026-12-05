@@ -8,12 +8,12 @@ start = (src / "main.cpp").read_text()
 pool = (src / "hd_pool.inl").read_text()
 halls = (src / "halls.inl").read_text()
 
-# The experiment has its own accepted-generation path. Inspect the production translation unit.
-def production_lines(source):
+# The Kiln release uses an accepted-generation lease. Check the diagnostic build separately.
+def diagnostic_lines(source):
     active = [True]
     for line in source.splitlines(keepends=True):
         if line.startswith("#ifdef "):
-            active.append(line.split()[1] not in {"UMM_TEARDOWN_EXPERIMENT", "UMM_ACTIVATION_FIXTURE"})
+            active.append(line.split()[1] not in {"UMM_KILN_RELEASE", "UMM_ACTIVATION_FIXTURE"})
         elif line.startswith("#else"):
             active[-1] = not active[-1]
         elif line.startswith("#endif"):
@@ -21,7 +21,7 @@ def production_lines(source):
         elif all(active):
             yield line
 
-start = "".join(production_lines(start))
+start = "".join(diagnostic_lines(start))
 assert "qualification::Inspect(checks)" in start
 assert "return true;" not in start.split("GREENEYE_MOD_START {")[1]
 for call in ("VirtualProtect", "ClaimProcess", "RaiseMapTextureBudget", "ApplyAllPatches",
@@ -45,4 +45,4 @@ hints = (src / "map_hints.inl").read_text()
 assert "SafeDeskDraw(" not in hints
 assert "g_deskMapState" not in ui and "g_roadsMapState" not in ui
 assert re.search(r"g_endLayer\(layer\);\s*(?://[^\n]*\n\s*)*SafeDeskDraw\(mapState\);", ui)
-print("PASS: publication withheld, excluded hook/worker paths isolated, shared pool, terrain and replay guard retained")
+print("PASS: diagnostic publication withheld, excluded hook/worker paths isolated, shared pool, terrain and replay guard retained")

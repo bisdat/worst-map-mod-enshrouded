@@ -2,11 +2,11 @@
 
 #include <cstdint>
 
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 namespace kiln_frames { struct Clock; }
 #endif
 namespace unlock_map_markers {
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 void UseExperimentalFrameClock(kiln_frames::Clock clock);
 #endif
 

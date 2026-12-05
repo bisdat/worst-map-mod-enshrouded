@@ -40,7 +40,7 @@
 #include "map_control.h"
 #include "hd_pool_policy.h"
 #include "kiln_frame_clock.h"
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 #include "teardown_trace.h"
 #endif
 #include "map_natives.h"
@@ -1893,7 +1893,7 @@ int ReadHoveredIcon(double* xyz) {
     return ModIconHeight(xyz) ? 1 : 0;
 }
 extern "C" __declspec(dllexport) int MapHoveredIcon(double* xyz) {
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
     greeneye::Lease lease;
     if (!lease) return 0;
 #endif
@@ -18120,7 +18120,7 @@ extern "C" __declspec(dllexport) int MapNativeControl(const char* action, const 
 #endif
 #include "map_native_filters.inl"
 
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 void UseExperimentalFrameClock(kiln_frames::Clock clock) { hdpool::g_clock = clock; }
 #endif
 bool InstallMapKeyPanelHook(LogFn logger) {
@@ -18385,7 +18385,7 @@ bool InstallMapKeyPanelHook(LogFn logger) {
             g_origMarkerMenuBuild = orig;
     }
     if (!g_origMarkerMenuBuild && g_log) g_log("MapKeyPanel: the marker menu's builder was not found; chest pins keep Remove Marker");
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
     if (!g_origPlayStateUi || !g_origWorldMapInput || !g_origGetMarkerType) {
         if (g_log) g_log("MapKeyPanel: required HUD, input or marker hook unavailable");
         return false;

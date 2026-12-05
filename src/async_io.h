@@ -153,7 +153,7 @@ inline void Stop() {
     }
 }
 
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 // Stop already joined the old worker. A rejected replacement keeps this
 // generation active; its next queued write can start a worker normally.
 inline void ResumeAfterRejectedReload() {

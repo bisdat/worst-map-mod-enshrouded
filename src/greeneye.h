@@ -196,7 +196,7 @@ inline bool ClaimProcess(const wchar_t* mod, const GreeneyeHost* host)
 
 // Held by a detour for as long as it runs the mod's code: a reload waits for every lease to end.
 // Standalone (no host) it is always active.
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 inline auto& AcceptedCallback() {
     static bool (*callback)() = nullptr;
     return callback;
@@ -205,7 +205,7 @@ inline auto& AcceptedCallback() {
 class Lease {
 public:
     explicit Lease(bool startWork = true) : host_(Host()), active_(!host_ || host_->enter(host_->token)) {
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
         if (startWork && active_ && host_ && AcceptedCallback()) {
             try { active_ = AcceptedCallback()(); }
             catch (...) { active_ = false; } // preserve leave() and forward the original

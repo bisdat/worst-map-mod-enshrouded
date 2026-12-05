@@ -6,7 +6,7 @@
 
 #include "qualification.h"
 #include "kiln_frame_clock.h"
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 #include "teardown_trace.h"
 #endif
 #include "client_27093864.h"
@@ -127,7 +127,7 @@ struct ClientChecks {
 };
 } // namespace
 
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 #include "experimental_activation.h"
 GREENEYE_MOD_HOT {
 #ifdef UMM_ACTIVATION_FIXTURE
@@ -140,7 +140,7 @@ GREENEYE_MOD_HOT {
 #endif
 namespace unlock_map_markers {
 bool SetMarkerUnlockPatches(bool on) {
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
     return experiment::SetMarkers(on);
 #else
     // The production build has no active generation.
@@ -156,7 +156,7 @@ GREENEYE_MOD_START {
         const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
         if (!length || length >= std::size(path)) return false;
         ClientChecks checks{path, host->modDir, reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)), *host};
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 #ifdef UMM_ACTIVATION_FIXTURE
         if (ActivationFixtureStart(host)) return true;
 #else

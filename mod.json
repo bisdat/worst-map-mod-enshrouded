@@ -1,10 +1,10 @@
 {
     "id": "unlock-map-markers",
     "name": "The Worst Map Mod",
-    "version": "1.3.58",
+    "version": "1.3.58-kiln.1",
     "dll": "unlock-map-markers.dll",
     "side": "client",
     "api": 2,
-    "description": "In game map markers and a minimap: every marker on the world map, a Map Key & Filters panel, Find on the map, fog modes and a HUD minimap.",
+    "description": "Map Key, filters, Find, roads and terrain HUD minimap for Enshrouded 27093864 and Kiln 0.2.0-dev.32.20 (built-in Greeneye host).",
     "author": "GreeneyeDS"
 }

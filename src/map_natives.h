@@ -61,7 +61,7 @@ inline void WriteGuard(const char* state) {
     }
 }
 
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
 inline bool armOnAcceptance = false;
 inline void AcceptedCrashGuard() {
     if (!armOnAcceptance) return;
@@ -86,7 +86,7 @@ inline void CheckCrashGuard(const GreeneyeHost* host) {
         g_tripped = true;
         return;
     }
-#ifdef UMM_TEARDOWN_EXPERIMENT
+#ifdef UMM_KILN_RELEASE
     armOnAcceptance = true;
 #else
     WriteGuard("running");

@@ -1,4 +1,4 @@
-// Included only in the separately built teardown experiment.
+// Kiln client activation for the pinned release target.
 #pragma once
 #include "experimental_markers.h"
 #include "async_io.h"
@@ -33,17 +33,17 @@ inline bool Accepted() {
     if (phase != Phase::Staged) return false;
     auto now = GetTickCount64();
     if (now < retryAt) return false;
-    const bool trace = teardown_trace::Open(greeneye::Host()->modDir);
-    if (!trace || (wantMarkers && !experimental_markers::Change(true))) {
-        if (!reportedWait) Log("Worst Map: activation waiting for %s", trace ? "exclusive marker ownership" : "the teardown trace");
+    if (wantMarkers && !experimental_markers::Change(true)) {
+        if (!reportedWait) Log("Worst Map: activation waiting for exclusive marker ownership");
         reportedWait = true;
         retryAt = now + 1000;
         return false;
     }
+    teardown_trace::OpenIfRequested(greeneye::Host()->modDir, greeneye::Host()->log);
     map_natives::AcceptedCrashGuard();
     SetWorldMapPatchedAtLoad(wantMarkers);
     phase = Phase::Ready;
-    Log("Worst Map teardown experiment active; marker edits %s", wantMarkers ? "installed" : "disabled by configuration");
+    Log("Worst Map active; marker edits %s", wantMarkers ? "installed" : "disabled by configuration");
     return true;
 }
 
@@ -96,10 +96,6 @@ bool Stage(const GreeneyeHost* host, uint8_t* image, Panel&& panel, bool modded)
 
 template<class Checks, class Panel>
 bool Start(const GreeneyeHost* host, Checks& checks, Panel&& panel) {
-    if (!teardown_trace::OptedIn()) {
-        host->log("Worst Map teardown experiment declined: opt-in is absent");
-        return false;
-    }
     if (const char* failure = qualification::TargetFailure(checks)) {
         host->log(failure);
         return false;
@@ -107,10 +103,10 @@ bool Start(const GreeneyeHost* host, Checks& checks, Panel&& panel) {
     greeneye::SetDataDir(host->modDir);
     UseExperimentalFrameClock(checks.clock);
     if (!Stage(host, checks.base, panel, !VanillaWorldMapInConfig())) {
-        host->log("Worst Map teardown experiment declined: panel staging failed");
+        host->log("Worst Map declined: panel staging failed");
         return false;
     }
-    host->log("Worst Map teardown experiment staged; waiting for an accepted callback");
+    host->log("Worst Map staged; waiting for an accepted callback");
     return true;
 }
 }
