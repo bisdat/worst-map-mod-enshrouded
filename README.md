@@ -27,6 +27,8 @@
 
 The original mod and its player guide are available on [Nexus Mods](https://www.nexusmods.com/enshrouded/mods/220). For this fork use the Kiln profile instructions above.
 
+For candidate CI, local qualification and approved tag publishing, see the [fork release guide](RELEASING.md).
+
 ## Building
 
 Needs Visual Studio 2022 Build Tools (x64) and `KILN_ABI_DIR` pointing to `native/core/abi` from the checksum-verified Kiln 0.2.0-dev.32.20 source release.
