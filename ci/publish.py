@@ -28,8 +28,9 @@ def pages(path):
 
 
 def download(path, dest):
+    headers = ["-H", "Accept: application/octet-stream"] if path.startswith("releases/assets/") else []
     with dest.open("wb") as stream:
-        subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream", f"{API}/{path}"],
+        subprocess.run(["gh", "api", *headers, f"{API}/{path}"],
                        stdout=stream, check=True)
 
 
