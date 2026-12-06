@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -139,7 +140,15 @@ def publish(tag, files, ref, temp, dry_run):
         gh("release", "create", tag, "--repo", REPO, "--verify-tag", "--draft", "--prerelease",
            "--title", f"Worst Map {tag}", "--notes", notes)
         release = existing(tag)
-        require(release and release["draft"], "missing staged release")
+        # The release list can lag a successful draft creation.
+        for delay in (1, 2, 4, 8, 16):
+            if release is not None:
+                break
+            time.sleep(delay)
+            release = existing(tag)
+        require(release is not None, f"created draft for {tag} still not visible; retry the publishing job")
+        require(release["draft"], "expected a draft after release creation")
+        missing = compare(release, files, temp)
     if release["draft"]:
         for path in missing:
             gh("release", "upload", tag, path, "--repo", REPO)

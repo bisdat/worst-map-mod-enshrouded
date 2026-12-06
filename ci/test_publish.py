@@ -28,6 +28,7 @@ class ApprovalTests(unittest.TestCase):
         self.artifact = dict(id=13, name="worst-map-candidate-12-2", expired=False)
         self.assets = []
         self.release = None
+        self.hidden_draft_reads = 0
         self.dl = self.root / "download"
         self.dl.mkdir()
         self.write_artifact()
@@ -62,6 +63,9 @@ class ApprovalTests(unittest.TestCase):
         if path.startswith("actions/runs/12/artifacts?"):
             return [dict(artifacts=[self.artifact])]
         if path.startswith("releases?"):
+            if self.release and self.release["draft"] and self.hidden_draft_reads:
+                self.hidden_draft_reads -= 1
+                return [[]]
             return [[self.release] if self.release else []]
         self.assertEqual(path, "releases/7/assets?per_page=100")
         return [self.assets]
@@ -133,6 +137,25 @@ class ApprovalTests(unittest.TestCase):
         self.message += "Candidate-Run: 99\n"
         with self.assertRaisesRegex(ValueError, "Candidate-Run"):
             self.resolve()
+
+    @patch("time.sleep")
+    def test_delayed_draft_visibility(self, sleep):
+        files, ref = self.resolve()
+        self.hidden_draft_reads = 2
+        pub.publish(self.tag, files, ref, self.dl, False)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual([c.args[1] for c in self.mutations.call_args_list],
+                         ["create", "upload", "upload", "upload", "edit"])
+        self.assertFalse(self.release["draft"])
+
+    @patch("time.sleep")
+    def test_draft_visibility_timeout(self, sleep):
+        files, ref = self.resolve()
+        self.hidden_draft_reads = 100
+        with self.assertRaisesRegex(ValueError, "draft.*visible"):
+            pub.publish(self.tag, files, ref, self.dl, False)
+        self.assertGreater(sleep.call_count, 0)
+        self.assertEqual([c.args[1] for c in self.mutations.call_args_list], ["create"])
 
     def test_resume_and_conflict(self):
         files, ref = self.resolve()
