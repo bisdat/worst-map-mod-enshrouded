@@ -174,6 +174,24 @@ inline bool HostHasHooks(const GreeneyeHost* host)
     return HostOk(host) && host->apiVersion >= 2 && host->size >= sizeof(GreeneyeHost) && host->hook && host->enter;
 }
 
+// Greeneye API 2 is append-only. Validate the entire consumed prefix before staging.
+inline const char* ClientHostFailure(const GreeneyeHost* h) {
+    if (!h || h->size < offsetof(GreeneyeHost, keep) + sizeof(h->keep)) return "Short GreeneyeHost API 2 table";
+    if (h->apiVersion != kGreeneyeApiVersion) return "Unsupported GreeneyeHost version (requires API 2)";
+    if (h->side != kGreeneyeClient) return "Worst Map requires Greeneye client side";
+    if (!h->modDir) return "GreeneyeHost.modDir missing";
+    if (!h->generation || !h->token) return "GreeneyeHost generation or token missing";
+    if (!h->log) return "GreeneyeHost.log missing";
+    if (!h->find) return "GreeneyeHost.find missing";
+    if (!h->read) return "GreeneyeHost.read missing";
+    if (!h->enter) return "GreeneyeHost.enter missing";
+    if (!h->leave) return "GreeneyeHost.leave missing";
+    if (!h->hook) return "GreeneyeHost.hook missing";
+    if (!h->redirectCall) return "GreeneyeHost.redirectCall missing";
+    if (!h->keep) return "GreeneyeHost.keep missing";
+    return nullptr;
+}
+
 // This module's host, once the mod has started under the loader with API 2 (null standalone).
 inline const GreeneyeHost*& Host()
 {

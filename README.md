@@ -1,6 +1,6 @@
 # In Game Map Markers and Mini Map — The Worst Map Mod (Enshrouded)
 
-**Kiln 1.3.58-kiln.2** targets Enshrouded client build 27093864 and Kiln 0.2.0-dev.32.20. Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
+**Kiln 1.3.58-kiln.3** targets Enshrouded client build 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22). Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
 
 ![The Worst Map Mod](dist/nexus/images/00-header.jpg)
 

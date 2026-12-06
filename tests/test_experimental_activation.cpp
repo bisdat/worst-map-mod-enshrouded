@@ -20,14 +20,13 @@ hdpool::State* retained{};
 struct Checks {
     uint8_t* base;
     kiln_frames::Clock clock{};
-    bool Host() const { return true; }
+    const char* HostFailure() const { return nullptr; }
     bool Executable() const { return !Mode(L"mismatch"); }
     bool Geography() const { return true; }
     bool Textures() const { return true; }
     bool Markers() const { return true; }
     bool Bindings() const { return true; }
-    bool RenderInterface() const { return true; }
-    bool RenderProvider() const { return true; }
+    const char* RenderFailure() const { return nullptr; }
 };
 unsigned Changed() {
     unsigned count = 0;
@@ -126,6 +125,21 @@ bool RefuseFixtureFlush() { return std::exchange(failFlush,false); }
 bool RefuseFixtureWrite(size_t i) { ++writes; return i==1 && failSecond; }
 }
 bool ActivationFixtureStart(const GreeneyeHost* host) {
+    // Use this runtime's actual API 2 table to test the production prefix checks.
+    assert(!greeneye::ClientHostFailure(host));
+    auto invalid = *host;
+    invalid.keep = nullptr;
+    assert(greeneye::ClientHostFailure(&invalid));
+    invalid = *host;
+    invalid.apiVersion = 1;
+    assert(greeneye::ClientHostFailure(&invalid));
+    invalid = *host;
+    invalid.size = offsetof(GreeneyeHost, keep);
+    assert(greeneye::ClientHostFailure(&invalid));
+    kiln_frames::Clock ignored{};
+    KilnGreeneyeBridge bridge{};
+    assert(!kiln_frames::ConnectHost(*host, bridge));
+    assert(kiln_frames::Render(bridge, ignored)); // official compathost has no render service
     provider=host;
     failSecond=Mode(L"fail-site-2");
     failFlush=Mode(L"fail-flush");

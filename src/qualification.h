@@ -2,13 +2,11 @@
 
 #include "catalogue_textures.h"
 #include "patches.h"
+#include "client_27093864.h"
 #include <string>
 
 namespace qualification {
 inline constexpr char executableHash[] = "12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33";
-inline constexpr char greeneyeHash[] = "082a4649814ee61e7c508a539d2be12bac06354b193041d48bcadea76831703c";
-inline constexpr char kilnCoreHash[] = "e5f46caf4cfb4d798612f1a60fee320c01b301d6219e7a9af0e37067583aebf8";
-inline constexpr char renderHash[] = "30e987bd85ae0121380db2a56fbff43e671f4814c41c69dcf911a648b6472e53";
 inline constexpr uint32_t timestamp = 0x6b10442d;
 inline constexpr uint32_t imageSize = 0x2a7b000;
 inline constexpr uint32_t markerRvas[] = {0x31989d, 0x319ec9, 0xd4bbe5, 0xd4bbd2};
@@ -31,18 +29,26 @@ inline bool StockMarkerSites(uint8_t* text, size_t size, uintptr_t imageBase) {
     return true;
 }
 
+template<class Host>
+bool BindingMatches(const Host& host, uint8_t* base, const Binding& binding) {
+    if (host.find(binding.signature, nullptr) != base + binding.anchor) return false;
+    if (!binding.length) return true;
+    uint8_t original[sizeof(binding.original)]{};
+    if (binding.length > sizeof(original)) return false;
+    host.read(base + binding.entry, original, binding.length);
+    return std::memcmp(original, binding.original, binding.length) == 0;
+}
+
 // GreeneyeModStart runs before host acceptance. These checks grant no write ownership.
 template<class Checks>
 const char* TargetFailure(Checks& checks) {
-    if (!checks.Host()) return "Unsupported Kiln compatibility host";
+    if (auto error = checks.HostFailure()) return error;
     if (!checks.Executable()) return "Unsupported executable fingerprint or PE metadata";
     if (!checks.Geography()) return "Missing or changed geographical data";
     if (!checks.Textures()) return "Unreadable active UI texture catalogue";
     if (!checks.Markers()) return "Marker sites differ from the reviewed stock client";
     if (!checks.Bindings()) return "Required map or tile bindings failed preflight";
-    if (!checks.RenderInterface()) return "Kiln bridge, owner or render v8 ABI unavailable";
-    if (!checks.RenderProvider()) return "Unsupported Kiln render provider";
-    return nullptr;
+    return checks.RenderFailure();
 }
 template<class Checks>
 const char* Inspect(Checks& checks) {

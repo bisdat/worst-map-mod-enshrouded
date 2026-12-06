@@ -1,19 +1,20 @@
 # Worst Map release guide
 
-The release source is `main` in `bisdat/worst-map-mod-enshrouded`. The supported pair is Enshrouded client **27093864** and Kiln **0.2.0-dev.32.20** with its built-in Greeneye API 2 host. The [package notes](KILN-RELEASE.md) cover installation, the short gameplay retest and known limitations. The [repository policy](AGENTS.md) covers authorisation.
+The release source is `main` in `bisdat/worst-map-mod-enshrouded`. The supported pair is Enshrouded client **27093864** and Kiln with the required Greeneye and render contracts (build SDK **0.2.0-dev.32.20**, qualification targets **dev.32.20** and **dev.32.22**). See [native compatibility](KILN-COMPATIBILITY.md). The [package notes](KILN-RELEASE.md) cover installation, the short gameplay retest and known limitations. The [repository policy](AGENTS.md) covers authorisation.
 
 ## Build and qualify a candidate
 
 1. Prepare a fresh, unused version in `mod.json` and update the package notes. The existing `v1.3.58-kiln.1` tag and load-fix assets are already released. Changes to the map data require reviewing the inventory fingerprint in `ci/package.py` against the intended content.
 2. Open the change for review. Pull requests run the portable suites on Linux. A trusted push to the fork's `main` runs those suites, then builds the Windows x64 release DLL with LLVM, the MSVC SDK and the shared release flags in `ci/release.rsp`. Both Kiln downloads are checked against the SHA-256 pins in `ci/inputs.py`. CI checks every member of the standalone ZIP against the source layout, all 1,275 map assets, the PE entry point and the Greeneye exports.
-3. The official scratch executable runs the DLL extracted from the ZIP with the experiment variable removed. The DLL must decline the unsupported host and leave the original bytes intact. A separate DLL compiled from the fork's activation fixture exercises acceptance, retirement, write/flush refusal, panel refusal, late rejection and rejected replacement. It substitutes target observations, private marker storage, native renderer operations and frame samples. Successful startup of the **packaged** DLL on the supported game requires gameplay.
-4. Run installed-client qualification in the existing `kiln-build` Distrobox from the candidate source checkout. The local checks read the game executable, installed provider and texture index. The optional full-panel scratch case uses copied client sections to exercise the load fix. Run the commands below inside `distrobox enter kiln-build`, with the game closed. The scratch prefix and build products stay in a temporary directory.
+3. The official scratch executable runs the DLL extracted from the ZIP with the experiment variable removed. The DLL must connect to the runtime’s actual Greeneye provider, log the scratch core version, decline the unsupported executable and leave the original bytes intact. A separate DLL compiled from the fork's activation fixture exercises acceptance, retirement, write/flush refusal, panel refusal, late rejection and rejected replacement. It substitutes target observations, private marker storage, native renderer operations and frame samples. Successful startup of the **packaged** DLL on the supported game requires gameplay.
+4. Run installed-client qualification in the existing `kiln-build` Distrobox from the candidate source checkout. The local checks read the game executable and texture index. The optional full-panel scratch case uses copied client sections to exercise the load fix. Run the commands below inside `distrobox enter kiln-build`, with the game closed. The scratch prefix and build products stay in a temporary directory.
 
 ```bash
 set -eu
 game="$HOME/.local/share/Steam/steamapps/common/Enshrouded"
 tmp=$(mktemp -d)
 python3 ci/inputs.py "$tmp/cache" "$tmp/native"
+python3 ci/inputs.py "$tmp/cache" "$tmp/native22" --version 0.2.0-dev.32.22
 bash ci/portable.sh "$tmp/native"
 bash ci/local-client.sh "$game"
 python3 ci/build.py "$tmp/native" "$tmp/win" --xwin "$HOME/.cache/cargo-xwin/xwin"
@@ -23,8 +24,10 @@ export STEAM_COMPAT_CLIENT_INSTALL_PATH="$HOME/.local/share/Steam"
 export STEAM_COMPAT_DATA_PATH="$tmp/proton" WINEDEBUG=-all
 mkdir -p "$STEAM_COMPAT_DATA_PATH"
 export WM_FIXTURE_CLIENT="Z:${game//\//\\}\\enshrouded.exe"
-python3 ci/scratch.py "$tmp/native" "$tmp/win" "$APPROVED_ZIP" --full-panel \
-  --proton "$STEAM_COMPAT_CLIENT_INSTALL_PATH/steamapps/common/Proton 10.0/proton"
+for provider in "$tmp/native" "$tmp/native22"; do
+  python3 ci/scratch.py "$provider" "$tmp/win" "$APPROVED_ZIP" --full-panel \
+    --proton "$STEAM_COMPAT_CLIENT_INSTALL_PATH/steamapps/common/Proton 10.0/proton"
+done
 ```
 
 ## Download and gameplay-test
