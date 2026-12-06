@@ -38,32 +38,22 @@ struct ClientChecks {
     const GreeneyeHost& host;
     kiln_frames::Clock clock{};
 
-    bool Host() const {
-        // API 2 has no version-string service. Identify the loaded release by the actual module paths.
-        auto matches = [](HMODULE module, const char* digest) {
-            wchar_t path[32768];
-            if (!module) return false;
-            auto n = GetModuleFileNameW(module, path, static_cast<DWORD>(std::size(path)));
-            return n && n < std::size(path) && MatchesSha256(path, digest);
-        };
-        HMODULE provider = nullptr;
-        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                reinterpret_cast<LPCWSTR>(host.find), &provider)) return false;
-        return host.apiVersion == 2 && matches(provider, qualification::greeneyeHash) &&
-            matches(GetModuleHandleW(L"kiln-core.dll"), qualification::kilnCoreHash);
+    KilnGreeneyeBridge bridge{};
+
+    const char* HostFailure() {
+        if (auto error = kiln_frames::ConnectHost(host, bridge)) return error;
+        if (bridge.api->version) {
+            const auto version = bridge.api->version();
+            if (version.ptr && version.len) {
+                char line[192];
+                std::snprintf(line, sizeof(line), "Worst Map: running Kiln %.*s (GreeneyeHost API %u)",
+                              static_cast<int>(std::min<size_t>(version.len, 100)), version.ptr, host.apiVersion);
+                host.log(line);
+            }
+        }
+        return nullptr;
     }
-    bool RenderInterface() {
-        clock = kiln_frames::FromHost(host);
-        return clock.owner && clock.render;
-    }
-    bool RenderProvider() const {
-        HMODULE provider{};
-        wchar_t path[32768];
-        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                reinterpret_cast<LPCWSTR>(clock.render->gpu_frames), &provider)) return false;
-        const auto length = GetModuleFileNameW(provider, path, static_cast<DWORD>(std::size(path)));
-        return length && length < std::size(path) && MatchesSha256(path, qualification::renderHash);
-    }
+    const char* RenderFailure() { return kiln_frames::Render(bridge, clock); }
     bool Executable() const {
         auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
         if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
@@ -96,11 +86,10 @@ struct ClientChecks {
     }
     bool Bindings() const {
         for (const auto& binding : qualification::mapBindings) {
-            if (host.find(binding.signature, nullptr) != base + binding.anchor) return false;
-            if (!binding.length) continue;
-            uint8_t original[32]{};
-            host.read(base + binding.entry, original, binding.length);
-            if (std::memcmp(original, binding.original, binding.length)) return false;
+            if (!qualification::BindingMatches(host, base, binding)) {
+                host.log(binding.name);
+                return false;
+            }
         }
         // The tile pool alone consumes this table. Its lifecycle still needs live qualification.
         struct TileSite { const char* pattern; unsigned offset; bool follow; };
@@ -150,7 +139,14 @@ bool SetMarkerUnlockPatches(bool on) {
 } // namespace unlock_map_markers
 
 GREENEYE_MOD_START {
-    if (!greeneye::HostHasHooks(host) || host->side != kGreeneyeClient || !host->log || !host->find || !host->read) return false;
+    if (auto error = greeneye::ClientHostFailure(host)) {
+        if (host && host->size >= offsetof(GreeneyeHost, log) + sizeof(host->log) && host->log) {
+            char line[160];
+            std::snprintf(line, sizeof(line), "%s (GreeneyeHost version %u, size %u)", error, host->apiVersion, host->size);
+            host->log(line);
+        }
+        return false;
+    }
     try {
         wchar_t path[32768];
         const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));

@@ -20,7 +20,10 @@ def run(args):
         env.pop("WORST_MAP_TEARDOWN_EXPERIMENT", None)
         runner = [str(args.proton), "run"] if args.proton else []
         subprocess.run([*runner, str(args.build / "player.exe")], check=True, env=env, timeout=120)
-        cases = {"archive": ["Unsupported Kiln compatibility host", "0 of 1 Greeneye mod(s) started",
+        for ordering in ([], ["--scene-first"], ["--registry-first"], ["--scene-first", "--registry-first"]):
+            subprocess.run([*runner, str(args.build / "scopes.exe"), "--complete", *ordering],
+                           check=True, env=env, cwd=base, timeout=120)
+        cases = {"archive": ["running Kiln 0.0.0-compathost", "Unsupported executable fingerprint", "0 of 1 Greeneye mod(s) started",
                              "read_original=ok live_patched=no"],
                  "retire": ["fixture callback changed=4 owned=4 writes=4 queued=0",
                             "fixture prepare changed=0 owned=0 writes=8 queued=0"],

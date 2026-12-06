@@ -1,11 +1,11 @@
-# Worst Map 1.3.58-kiln.2
+# Worst Map 1.3.58-kiln.3
 
-Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profile. Use one copy of Worst Map. The client must match Enshrouded 27093864 and Kiln 0.2.0-dev.32.20 with its built-in Greeneye API 2 host. The archive contains the client mod and its data. Profile activation is sufficient for a normal launch.
+Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profile. Use one copy of Worst Map. The client must match Enshrouded 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22) with its built-in Greeneye API 2 host. The archive contains the client mod and its data. Profile activation is sufficient for a normal launch.
 
 ## Short retest
 
 1. Start the test profile normally, without a launch option. In `kiln/logs/kiln.log`, confirm both “Worst Map staged” and “Worst Map active”. Use a disposable offline world.
-2. Open the Map Key with keyboard and mouse, collapse and reopen it, toggle a filter and use Find to highlight a pin. Pan and zoom across a road junction as tiles load. Close and reopen the map, then move and rotate with the terrain minimap visible.
+2. Open the Map Key with keyboard and mouse, collapse and reopen it, confirm native chest and lore markers appear, toggle a filter, then use Find to highlight a pin. Pan and zoom across a road junction as tiles load. Close and reopen the map, then move and rotate with the terrain minimap visible.
 3. Leave and re-enter the world, then exit normally with the minimap visible. Record any missing tiles, hang or crash and keep the Kiln and game logs with the ZIP hash.
 
 ## Known limitations

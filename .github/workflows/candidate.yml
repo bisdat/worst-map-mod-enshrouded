@@ -27,6 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - run: py -3.12 ci/inputs.py cache native
+      - run: py -3.12 ci/inputs.py cache native22 --version 0.2.0-dev.32.22
       - name: Build release DLL and pinned Windows scratch host
         shell: cmd
         run: |
@@ -36,6 +37,7 @@ jobs:
           py -3.12 ci/build.py native win || exit /b 1
           py -3.12 ci/package.py win/unlock-map-markers.dll candidate || exit /b 1
           for %%z in (candidate\*.zip) do py -3.12 ci/scratch.py native win "%%z" || exit /b 1
+          for %%z in (candidate\*.zip) do py -3.12 ci/scratch.py native22 win "%%z" || exit /b 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: worst-map-candidate-${{ github.run_id }}-${{ github.run_attempt }}

@@ -37,6 +37,9 @@ def build(native, out, xwin):
     compile_file(ROOT / "tests/test_player_markers.cpp", "player", *release)
     link("player.exe", ["player"])
 
+    compile_file(ROOT / "tests/test_ui_scopes.cpp", "scopes", *release)
+    link("scopes.exe", ["scopes", "main", "scan", "lang"])
+
     host = ["/DZYDIS_STATIC_BUILD", "/DZYCORE_STATIC_BUILD", "-I", str(hook),
             "-I", str(native / "third_party"), "-I", str(native / "plugins/greeneye/include")]
     compile_file(hook / "safetyhook.cpp", "safety", "/std:c++latest", *host)

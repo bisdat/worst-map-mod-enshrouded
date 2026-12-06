@@ -16,6 +16,13 @@ PINS = {
 }
 
 
+COMPAT_KILN = "0.2.0-dev.32.22"
+COMPAT_PINS = {
+    f"kiln-{COMPAT_KILN}-src.tar.gz": "34b499cf21baf980fa2816af168ccc59336a0e97e0438f1aab24b3a895122e10",
+    f"kiln-runtime-{COMPAT_KILN}.zip": "c0b7c8dc243b8a5308de39bb01a361724f603cbfe486a628a55280ebf41f15b8",
+}
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -26,18 +33,20 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def prepare(cache, output, source_only):
+def prepare(cache, output, source_only, version=KILN):
+    pins = {KILN: PINS, COMPAT_KILN: COMPAT_PINS}[version]
+    source = f"kiln-{version}-src.tar.gz"
     cache.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=False)
-    for name in ([SOURCE] if source_only else PINS):
+    for name in ([source] if source_only else pins):
         path = cache / name
         if not path.exists():
-            url = f"https://github.com/frostdev-ops/kiln/releases/download/v{KILN}/{name}"
+            url = f"https://github.com/frostdev-ops/kiln/releases/download/v{version}/{name}"
             subprocess.run(["curl", "-fLsS", "--retry", "3", "-o", str(path), url], check=True)
-        require(digest(path) == PINS[name], f"checksum mismatch: {name}")
-        if name == SOURCE:
+        require(digest(path) == pins[name], f"checksum mismatch: {name}")
+        if name == source:
             with tarfile.open(path) as archive:
-                prefix = f"kiln-{KILN}/native/"
+                prefix = f"kiln-{version}/native/"
                 for member in archive:
                     if member.isfile() and member.name.startswith(prefix):
                         destination = output / member.name[len(prefix):]
@@ -54,5 +63,6 @@ if __name__ == "__main__":
     parser.add_argument("cache", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--source-only", action="store_true")
+    parser.add_argument("--version", choices=(KILN, COMPAT_KILN), default=KILN)
     args = parser.parse_args()
-    prepare(args.cache, args.output, args.source_only)
+    prepare(args.cache, args.output, args.source_only, args.version)

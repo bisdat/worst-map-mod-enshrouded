@@ -57,9 +57,12 @@ def make(dll, out):
             require(archive.read(PREFIX+name) == path.read_bytes(), name)
     sha = digest(bundle)
     (out / (bundle.name + ".sha256")).write_bytes(f"{sha}  {bundle.name}\n".encode())
-    provenance = dict(repository=REPO, workflow=".github/workflows/candidate.yml",
-                      source_commit=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"],
-                      run_attempt=os.environ["GITHUB_RUN_ATTEMPT"], version=version, zip_sha256=sha,
+    hosted = os.environ.get("GITHUB_ACTIONS") == "true"
+    commit = (os.environ["GITHUB_SHA"] if hosted else
+              subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+    provenance = dict(repository=REPO, workflow=".github/workflows/candidate.yml" if hosted else None,
+                      source_commit=commit, run_id=os.environ["GITHUB_RUN_ID"] if hosted else None,
+                      run_attempt=os.environ["GITHUB_RUN_ATTEMPT"] if hosted else None, version=version, zip_sha256=sha,
                       game=GAME, kiln=KILN, inputs=PINS, toolchain={})
     for tool in ("clang-cl", "lld-link"):
         provenance["toolchain"][tool] = subprocess.check_output([tool, "--version"], text=True).strip()
