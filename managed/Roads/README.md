@@ -1,6 +1,8 @@
-# Worst Map Roads · 1.4.0-alpha.6
+# Worst Map Roads · 1.4.0-alpha.7
 
 Import the SDK release ZIP into a Kiln dev.32.25 client test profile. Launch normally and enter a world. Open M or the menu map tab. The default draws roads under exploration fog. In Kiln's client settings for Worst Map Roads, toggle **Above Fog** to compare the same road across an exploration boundary. The setting applies on the client tick. The layer registers no input or markers.
+
+Alpha.6 loaded during the Proton playtest and Embervale targeted (3172.7, 2800.0), but no roads were visible. Alpha.7 tests the public service at load and retries once per second on client ticks until it can register. When the map opens, closes, or stays open five seconds, kiln.log records callback and tile totals, clip availability, last supplied tile coverage and Kiln's upload count. Totals span both screens. For diagnosis keep each map open at the junction for ten seconds and compare Below Fog and Above Fog.
 
 ## Reference junction
 

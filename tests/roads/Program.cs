@@ -82,6 +82,22 @@ WaitForSupply(6);
 Check(layer.Calls.Last() == 3, "new world repopulates");
 Map.Draw(frame);
 mod.OnUnload();
-new RoadsMod().OnLoad();
+var replacement = new RoadsMod();
+replacement.OnLoad();
 Client.Step();
 Check(layer.Disposed && layer.Calls.Count == 6 && Map.Layer.Calls.Count == 0, "reload isolates old painting");
+
+replacement.OnUnload();
+var previous = Map.Layer;
+Map.LayersAvailable = false;
+var late = new RoadsMod();
+late.OnLoad();
+Client.Step();
+Check(Map.Layer == previous, "unavailable service leaves registration pending");
+Map.LayersAvailable = true;
+Check(SpinWait.SpinUntil(() => { Client.Step(); return Map.Layer != previous; }, 2500),
+    "late service registers without reloading the mod");
+var registered = Map.Layer;
+Client.Step();
+Check(registered == Map.Layer, "late registration happens once");
+late.OnUnload();

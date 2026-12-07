@@ -28,6 +28,7 @@ public class ModContext
     public ModContext Log => this;
     public byte[] ReadAllBytes(string name) => File.ReadAllBytes(name);
     public void Error(Exception e, string text) => throw new Exception(text, e);
+    public void Info(string text) => Console.WriteLine(text);
     public void Warn(string text) => throw new Exception(text);
 }
 public abstract class Mod
@@ -36,7 +37,7 @@ public abstract class Mod
     public abstract void OnLoad();
     public abstract void OnUnload();
 }
-public record MapWorldBounds(double MinX, double MinZ, double MaxX, double MaxZ)
+public readonly record struct MapWorldBounds(double MinX, double MinZ, double MaxX, double MaxZ)
 {
     public bool IsValid => MinX < MaxX && MinZ < MaxZ;
 }
@@ -45,6 +46,7 @@ public class MapLayerFrame
 {
     public ulong Generation { get; set; } = 1;
     public MapWorldBounds VisibleWorld { get; set; } = new(2560, 2560, 3200, 3200);
+    public bool InMenuTab => false;
     public double PixelsPerMetre => 1;
     public MapTileResult State = MapTileResult.Missing;
     public MapTileResult DrawTile(ulong key, MapWorldBounds bounds) => State;
@@ -52,6 +54,8 @@ public class MapLayerFrame
 public class MapLayer
 {
     public MapFogPlacement Fog { get; set; }
+    public record Counts(int Tiles,int Uploaded);
+    public Counts Stats => new(0,0);
     public bool Disposed;
     public List<ulong> Calls = [];
     public ulong Generation = 1;
@@ -68,6 +72,11 @@ public class MapLayer
 public static class Map
 {
     public static MapLayer Layer = null!;
+    public static bool LayersAvailable = true;
+    public static string LayersUnavailableReason => LayersAvailable ? "" : "not ready";
+    public static bool IsOpen = true;
+    public record ViewState(bool HasVisibleFrame);
+    public static ViewState? View => new(true);
     public static Action<MapLayerFrame> Draw = null!;
     public static MapLayer AddLayer(MapLayerOptions options, Action<MapLayerFrame> draw)
     {

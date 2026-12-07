@@ -18,13 +18,19 @@ public sealed class RoadsMod : Mod
         internal ulong Generation { get; }
         internal Tile Tile { get; }
         internal byte[] Pixels { get; private set; } = [];
+        internal int RoadPixels { get; private set; }
         internal Task Job { get; }
 
         internal Painting(ulong generation, Tile tile, RoadGrid source)
         {
             Generation = generation;
             Tile = tile;
-            Job = Task.Run(() => { Pixels = source.Paint(tile); });
+            Job = Task.Run(() =>
+            {
+                Pixels = source.Paint(tile);
+                for (int i = 3; i < Pixels.Length; i += 4)
+                    if (Pixels[i] != 0) RoadPixels++;
+            });
         }
     }
     private Painting? painting;
@@ -32,11 +38,30 @@ public sealed class RoadsMod : Mod
     private long retryAt;
     private bool refused;
 
+    private long nextRegistrationCheck, nextReport;
+    private bool wasOpen, wasMenuTab;
+    private long frames, missing, pending, drawn, accepted, deferred;
+    private MapWorldBounds lastBounds;
+    private ulong lastKey;
+    private int roadPixels;
+    private string lastSupply = "none";
+
+    private void RegisterWhenReady()
+    {
+        if (layer != null || Environment.TickCount64 < nextRegistrationCheck) return;
+        nextRegistrationCheck = Environment.TickCount64 + 1000;
+        if (!Map.LayersAvailable) return;
+        layer = Map.AddLayer(new MapLayerOptions("Worst Map Roads") { Fog = Placement }, Draw);
+        Context.Log.Info($"Road layer registered, fog={layer.Fog}.");
+    }
+
     public override void OnLoad()
     {
         grid = new RoadGrid(Context.Files.ReadAllBytes("data/roads.bin"));
         options = Config.Register<RoadOptions>(ConfigKind.Client);
-        layer = Map.AddLayer(new MapLayerOptions("Worst Map Roads") { Fog = Placement }, Draw);
+        if (!Map.LayersAvailable)
+            Context.Log.Info($"Waiting for map layers at load: {Map.LayersUnavailableReason}");
+        RegisterWhenReady();
         Client.Tick += Tick;
     }
 
@@ -45,6 +70,9 @@ public sealed class RoadsMod : Mod
     // Draw and client tick run on the main thread. Only immutable geometry reaches the pool.
     private void Draw(MapLayerFrame frame)
     {
+        frames++;
+        lastBounds = frame.VisibleWorld;
+        wasMenuTab = frame.InMenuTab;
         if (frame.Generation != generation)
         {
             generation = frame.Generation;
@@ -53,14 +81,31 @@ public sealed class RoadsMod : Mod
         }
         foreach (Tile tile in Tile.Visible(frame.VisibleWorld, frame.PixelsPerMetre))
         {
-            if (frame.DrawTile(tile.Key, tile.Bounds) != MapTileResult.Missing ||
-                painting != null || refused || Environment.TickCount64 < retryAt) continue;
+            var state = frame.DrawTile(tile.Key, tile.Bounds);
+            if (state == MapTileResult.Drawn) { drawn++; continue; }
+            if (state == MapTileResult.Pending) { pending++; continue; }
+            missing++;
+            if (painting != null || refused || Environment.TickCount64 < retryAt) continue;
             painting = new(generation, tile, grid);
         }
     }
 
     private void Tick(in TickInfo tick)
     {
+        RegisterWhenReady();
+        bool open = Map.IsOpen;
+        long now = Environment.TickCount64;
+        if (open != wasOpen || (open && now >= nextReport))
+        {
+            var stats = layer?.Stats;
+            Context.Log.Info($"Road map open={open} registered={layer != null} available={Map.LayersAvailable} " +
+                $"reason={Map.LayersUnavailableReason} clip={Map.View?.HasVisibleFrame} fog={layer?.Fog} " +
+                $"frames={frames} lastMenuTab={wasMenuTab} generation={generation} bounds={lastBounds} " +
+                $"missing={missing} pending={pending} drawn={drawn} accepted={accepted} deferred={deferred} " +
+                $"lastSupply={lastSupply} key={lastKey} roadPixels={roadPixels} tiles={stats?.Tiles} uploaded={stats?.Uploaded}");
+            wasOpen = open;
+            nextReport = now + 5000;
+        }
         if (layer == null) return;
         if (layer.Fog != Placement) layer.Fog = Placement;
         if (painting is not { Job.IsCompleted: true } work) return;
@@ -74,8 +119,15 @@ public sealed class RoadsMod : Mod
         if (work.Generation != generation) return;
         // Supply also checks the generation if Kiln reset before we saw another draw.
         var result = layer.Supply(work.Generation, work.Tile.Key, Tile.Pixels, Tile.Pixels, work.Pixels);
+        lastKey = work.Tile.Key;
+        roadPixels = work.RoadPixels;
+        lastSupply = $"{result.Status}/{result.Reason}";
+        if (result.Accepted) accepted++;
         if (result.Status == MapSupplyStatus.Deferred)
+        {
+            deferred++;
             retryAt = Environment.TickCount64 + 250;
+        }
         else if (!result.Accepted && result.Reason != MapSupplyReason.Stale)
         {
             refused = true;
