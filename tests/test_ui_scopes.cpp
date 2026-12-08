@@ -253,18 +253,33 @@ int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--dungeon-minimap")) {
         using namespace unlock_map_markers;
         greeneye::SetDataDir(L".\\");
-        assert(halls::Load() && halls::g_dungeonCount == 20);
+        assert(halls::Load() && halls::g_dungeonCount == 135);
         static unsigned strips;
         g_drawImage = [](void*, const float* rect, const uint32_t* image, const uint64_t*) {
             assert(*image == 0 && rect[2] > 0 && rect[3] > 0);
             ++strips;
         };
-        struct Spot { int site; float x, y, z; };
-        for (const Spot spot : {Spot{0, 562, 165, 9002}, Spot{6, 2362, 1066, 2178},
-                                Spot{12, 6767, 907, 3790}, Spot{19, 4382, 771, 2771}}) {
+        // Sample the midpoint of each site's longest floor run in the packaged geometry.
+        struct Spot { float x, y, z; unsigned length; };
+        std::vector<Spot> spots(halls::g_dungeonCount);
+        for (uint32_t row = 0; row < halls::g_rows; ++row) {
+            for (uint32_t i = halls::g_rowStart[row]; i < halls::g_rowStart[row + 1]; ++i) {
+                const unsigned site = halls::g_runDungeon[i];
+                const auto& floor = halls::g_runs[i];
+                if (site < spots.size() && floor.length > spots[site].length) {
+                    spots[site] = {float(floor.x0 + floor.length / 2), float(floor.Y()),
+                                   float(halls::g_z0 + row), floor.length};
+                }
+            }
+        }
+        for (unsigned site = 0; site < spots.size(); ++site) {
+            const Spot& spot = spots[site];
+            assert(spot.length > 0);
+            if (site >= halls::kHallCount)
+                assert(halls::VaultAt(spot.x, spot.y, spot.z) == static_cast<int>(site));
             const int run = halls::NearestRun(spot.x, spot.y, spot.z, true);
-            assert(run >= 0 && halls::g_runDungeon[run] == spot.site);
-            halls::g_curDungeon = spot.site;
+            assert(run >= 0 && halls::g_runDungeon[run] == site);
+            halls::g_curDungeon = static_cast<int>(site);
             halls::g_gSize = 0;
             strips = 0;
             for (bool skip : {true, false}) {
@@ -277,7 +292,7 @@ int main(int argc, char** argv) {
         assert(halls::NearestRun(5120, 100, 5120) < 0);
         bool corner = true;
         assert(!halls::ExploredInHall(562, 9002, corner) && !corner);
-        std::puts("PASS: packaged dungeon minimap geometry and plain drawing for hall, vault, spire and catacombs");
+        std::puts("PASS: packaged dungeon minimap geometry and plain drawing at all 135 sites");
         return 0;
     }
     if (argc > 1) {
