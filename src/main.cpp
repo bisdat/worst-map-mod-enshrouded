@@ -91,7 +91,7 @@ struct ClientChecks {
                 return false;
             }
         }
-        // The tile pool alone consumes this table. Its lifecycle still needs live qualification.
+        // The tile pool and ore renderer use these native bindings.
         struct TileSite { const char* pattern; unsigned offset; bool follow; };
 #define TILE_SITE(name, signature, offset, follow, key) {signature, offset, follow != 0},
         static constexpr TileSite sites[] = {MAP_NATIVE_TABLE(TILE_SITE)};

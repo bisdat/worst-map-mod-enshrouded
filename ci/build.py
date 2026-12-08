@@ -28,17 +28,17 @@ def build(native, out, xwin):
                        cwd=out, check=True)
 
     release = ["@" + str(ROOT / "ci/release.rsp"), "-I", str(ROOT / "src")]
-    sources = ["main", "scan", "lang", "map_key_panel"]
+    sources = ["main", "scan", "layout_table", "lang", "map_key_panel"]
     for name in sources:
         compile_file(ROOT / f"src/{name}.cpp", name, *release)
     link("unlock-map-markers.dll", sources, "/dll")
     compile_file(ROOT / "tests/test_experimental_activation.cpp", "fixture", *release)
-    link("tested-activation.dll", ["fixture", "scan", "lang"], "/dll")
+    link("tested-activation.dll", ["fixture", "scan", "layout_table", "lang"], "/dll")
     compile_file(ROOT / "tests/test_player_markers.cpp", "player", *release)
     link("player.exe", ["player"])
 
     compile_file(ROOT / "tests/test_ui_scopes.cpp", "scopes", *release)
-    link("scopes.exe", ["scopes", "main", "scan", "lang"])
+    link("scopes.exe", ["scopes", "main", "scan", "layout_table", "lang"])
 
     host = ["/DZYDIS_STATIC_BUILD", "/DZYCORE_STATIC_BUILD", "-I", str(hook),
             "-I", str(native / "third_party"), "-I", str(native / "plugins/greeneye/include")]

@@ -15,8 +15,8 @@ REPO = "bisdat/worst-map-mod-enshrouded"
 PREFIX = "unlock-map-markers/"
 DLL = "unlock-map-markers.dll"
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+-kiln\.[0-9]+"
-# Sorted pathname/content inventory of all 1,275 data members in the kiln.5 package.
-ASSETS = "9ffc79483dab558ce52e0b49320902b5c8fe421b40f15211f6c15e343d31ffe2"
+# Sorted pathname/content inventory of the 1,859 packaged data files.
+ASSETS = "05c6a4139e6eb6406c02fa8ac16fd9433059a70920de100447e8e1b296470938"
 
 
 def manifest_version(raw):

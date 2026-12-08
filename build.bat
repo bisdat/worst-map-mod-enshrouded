@@ -31,7 +31,7 @@ echo Compiling unlock-map-markers.dll...
 rem The version in the log: mod.json's
 for /f "tokens=2 delims=:, " %%v in ('findstr /c:"\"version\"" mod.json') do set "UMM_VER=%%~v"
 cl /nologo @ci\release.rsp /O2 /LD /W4 /DUMM_VERSION=\"%UMM_VER%\" /I "%GREENEYE_COMMON%" /I "%KILN_ABI_DIR%" ^
-    src\main.cpp src\map_key_panel.cpp src\scan.cpp src\lang.cpp ^
+    src\main.cpp src\map_key_panel.cpp src\scan.cpp src\layout_table.cpp src\lang.cpp ^
     /Fo:build\ ^
     /Fe:bin\loader\unlock-map-markers.dll ^
     /link /INCREMENTAL:NO /IMPLIB:build\unlock-map-markers.lib user32.lib psapi.lib

@@ -258,7 +258,7 @@ bool Shown() { return g_mapDesk && g_worldMapModded && !halls::MapActive(); }
 
 // The game's own edge round the map (FUN_140d08cf0 in the 11-04 build, from the map canvas: a thin border at
 // sub-layer 0x86 and strips outside it) would show over the desk's frame: its sizes are two style floats (the UI
-// assets, *(G + 200): +0xf3f4 the border's thickness, +0xf3d0 the strips' width, each times the zoom), set to 0 while
+// assets, *(G + 200): menu.map.frameInnerGradientNominalSize the border's thickness, .outerCornerNominalSize the strips' width, each times the zoom), set to 0 while
 // the desk shows and put back when it doesn't (and before a reload)
 struct EdgeStyle {
     uint32_t offset;
@@ -267,16 +267,18 @@ struct EdgeStyle {
     float original;
     bool held;
 };
-EdgeStyle g_edge[2] = {{0xf3f4, 20.0f, 0.0f, false}, {0xf3d0, 80.0f, 0.0f, false}};
+EdgeStyle g_edge[2] = {{0, 20.0f, 0.0f, false}, {0, 80.0f, 0.0f, false}}; // offsets: kMapEdge*Style, set below
 bool g_edgeStopping = false; // a reload is on its way: the edge stays as the game has it
 bool g_edgeWritable = false, g_edgeChecked = false;
 void HideGameEdge(bool hide) {
     uint8_t* assets = GetUiAssets();
-    if (!assets) return;
+    if (!assets || !kMapEdgeBorderStyle || !kMapEdgeStripStyle) return;
+    g_edge[0].offset = static_cast<uint32_t>(kMapEdgeBorderStyle);
+    g_edge[1].offset = static_cast<uint32_t>(kMapEdgeStripStyle);
     if (!g_edgeChecked) { // the style data may be a read-only resource: made writable once, or left alone
         g_edgeChecked = true;
         MEMORY_BASIC_INFORMATION mbi{};
-        uint8_t* p = assets + 0xf3d0;
+        uint8_t* p = assets + kMapEdgeStripStyle;
         if (VirtualQuery(p, &mbi, sizeof(mbi)) == sizeof(mbi) && mbi.State == MEM_COMMIT) {
             const DWORD rw = PAGE_READWRITE | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY;
             DWORD old = 0;

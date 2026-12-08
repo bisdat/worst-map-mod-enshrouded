@@ -1,6 +1,6 @@
 # In Game Map Markers and Mini Map — The Worst Map Mod (Enshrouded)
 
-**Kiln 1.3.58-kiln.5** targets Enshrouded client build 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22). Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
+**Kiln 1.3.62-kiln.1** targets Enshrouded client build 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22). Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
 
 ![The Worst Map Mod](dist/nexus/images/00-header.jpg)
 
@@ -21,6 +21,7 @@
 - **Find on the map** (Shift+F): type a name or a kind of place and the map moves to show the matches.
 - **Settings** (the cog): fog modes (EXPLORED, HYBRID, REVEAL ALL), pin modes (pins only where you've been, grayed in unexplored land, or all), custom marker size and minimap options (a thin border, and hiding the info bar under it).
 - **Looted chests**: opening a chest marks it (hidden or grayed with a check mark); chests come back after 30 minutes of play outside build zones. Saved per world, and shared with other players who have the mod.
+- **Dungeon maps** cover 135 sites on the HUD and full-screen map. Switch floors, inspect detailed floor plans or rotate the upstream 3D dungeon preview.
 - **HUD minimap** with the World Map's terrain, a compass, the time of day or the weather, other players as colored arrows, and up/down arrows on nearby chests above or below you: hold Shift + Alt to drag it, resize it from the bottom-right corner and zoom with the wheel. `[` and `]` zoom any time.
 - **All 15 game languages**: the mod's text follows the game's language (or `Language=` in `minimap_config.ini`). Translations are my own; corrections welcome.
 - Client only. Works in single player, hosted games and on any server, with nothing installed on the server.

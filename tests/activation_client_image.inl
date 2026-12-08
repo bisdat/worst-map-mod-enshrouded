@@ -15,6 +15,7 @@ bool LoadClientImage() {
     if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp != qualification::timestamp ||
         nt->OptionalHeader.SizeOfImage != qualification::imageSize) return false;
     clientImage.resize(nt->OptionalHeader.SizeOfImage);
+    std::memcpy(clientImage.data(), file.data(), nt->OptionalHeader.SizeOfHeaders);
     auto* section = IMAGE_FIRST_SECTION(nt);
     for (unsigned i=0; i<nt->FileHeader.NumberOfSections; ++i, ++section) {
         if (reinterpret_cast<uint8_t*>(section+1)>file.data()+4096 ||
@@ -26,6 +27,28 @@ bool LoadClientImage() {
             clientText=at;
             clientTextSize=std::min(section->Misc.VirtualSize,section->SizeOfRawData);
         }
+    }
+    // Absolute pointers in the reflected UI types must refer to this private copy.
+    const auto& reloc = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+    if (uint64_t(reloc.VirtualAddress) + reloc.Size > clientImage.size()) return false;
+    const uintptr_t delta = reinterpret_cast<uintptr_t>(clientImage.data()) - nt->OptionalHeader.ImageBase;
+    for (size_t off = 0; off < reloc.Size;) {
+        if (reloc.Size - off < sizeof(IMAGE_BASE_RELOCATION)) return false;
+        const auto* block = reinterpret_cast<const IMAGE_BASE_RELOCATION*>(clientImage.data() + reloc.VirtualAddress + off);
+        const size_t size = block->SizeOfBlock;
+        if (size < sizeof(*block) || size > reloc.Size - off || size % 2) return false;
+        const auto* entries = reinterpret_cast<const WORD*>(block + 1);
+        for (size_t i = 0; i < (size - sizeof(*block)) / sizeof(WORD); ++i) {
+            if ((entries[i] >> 12) == IMAGE_REL_BASED_ABSOLUTE) continue;
+            if ((entries[i] >> 12) != IMAGE_REL_BASED_DIR64) return false;
+            const size_t at = size_t(block->VirtualAddress) + (entries[i] & 0xfff);
+            if (at + sizeof(uintptr_t) > clientImage.size()) return false;
+            uintptr_t address;
+            std::memcpy(&address, clientImage.data() + at, sizeof(address));
+            address += delta;
+            std::memcpy(clientImage.data() + at, &address, sizeof(address));
+        }
+        off += size;
     }
     return clientText && clientTextSize;
 }
