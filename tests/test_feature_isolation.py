@@ -31,7 +31,11 @@ for call in ("chest_glow::Install(", "chest_glow::UpdateKey(", "chest_glow::Draw
              "vein_surface::Install(", "vein_sight::InstallZoneHook(", "hall_pan::Install("):
     assert call not in ui, call
 assert "constexpr bool g_dungeonMaps = false" in ui
-for routine in ("Load", "TileFor", "HdTexturesReady"):
+assert "constexpr bool g_dungeonMinimap = true" in ui
+assert "g_dungeonMinimap && halls::Update(client" in ui
+assert "g_dungeonMaps && DrawHdMinimap(" in halls
+assert "g_dungeonMaps && x < kCornerMaxX" in halls
+for routine in ("TileFor", "HdTexturesReady"):
     assert re.search(r"\b" + routine + r"\([^)]*\) \{\s*if \(!g_dungeonMaps\) return", halls), routine
 assert "if (!hdpool::Init())" in ui and "hdpool::Request(" in (src / "roads.inl").read_text()
 assert "g_drawWorldMapCanvas(widgetRaw, dummyMapView)" in ui

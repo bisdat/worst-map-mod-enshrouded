@@ -20,6 +20,10 @@ def run(args):
         env.pop("WORST_MAP_TEARDOWN_EXPERIMENT", None)
         runner = [str(args.proton), "run"] if args.proton else []
         subprocess.run([*runner, str(args.build / "player.exe")], check=True, env=env, timeout=120)
+        with zipfile.ZipFile(args.zip) as archive:
+            (base / "halls.bin").write_bytes(archive.read(PREFIX + "halls.bin"))
+        subprocess.run([*runner, str(args.build / "scopes.exe"), "--dungeon-minimap"],
+                       check=True, env=env, cwd=base, timeout=120)
         for ordering in ([], ["--scene-first"], ["--registry-first"], ["--scene-first", "--registry-first"]):
             subprocess.run([*runner, str(args.build / "scopes.exe"), "--complete", *ordering],
                            check=True, env=env, cwd=base, timeout=120)
