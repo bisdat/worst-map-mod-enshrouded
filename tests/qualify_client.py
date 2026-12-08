@@ -48,11 +48,10 @@ def inspect(exe):
     bindings = (SRC / "client_27093864.h").read_text()
     rows = re.findall(r'\{"(\w+)", "([^"]+)",\s*(0x\w+), (0x\w+), (\d+), \{([^}]*)\}\}', bindings)
     require(len(rows) == 47, "Unexpected reviewed map binding count")
-    installer = (SRC / "map_key_panel.cpp").read_text() + (SRC / "map_hints.inl").read_text()
+    preflight = (SRC / "main.cpp").read_text()
+    require("qualification::mapBindings" in preflight and "qualification::BindingMatches(host, base, binding)" in preflight,
+            "Activation must qualify the reviewed map bindings")
     for name, pattern, anchor, entry, n, original in rows:
-        source = re.search(r'\b(?:fn)?' + name + r' =\s*FindUnique\(\s*((?:"[^"]+"\s*)+)\)', installer)
-        require(source and "".join(re.findall(r'"([^"]+)"', source[1])).split() == pattern.split(),
-                name + " installer pattern differs from reviewed pattern")
         at, n = int(entry, 16), int(n)
         require(unique(pattern) == int(anchor, 16), name + " moved")
         if n:
@@ -78,6 +77,14 @@ def inspect(exe):
     require(shader and unique("".join(re.findall(r'"([^"]+)"', shader[1]))) == 0x1008e40 and
             int(shader[2]) == 13, "Terrain shader hook differs")
     boundary(0x1008e40, 13)
+
+    # The texture factory's sole argument (RCX = RBP) points to the config.
+    heap = unique("48 C7 85 A8 00 00 00 00 00 00 08 48 C7 85 B0 00 00 00 00 00 40 00 "
+                  "48 C7 85 B8 00 00 00 00 00 B0 04") - rva
+    require(code[heap - 41:heap - 37] == bytes.fromhex("48 8d 4d 00"), "Texture config argument moved")
+    call = heap + 33
+    require(code[call] == 0xe8 and rva + call + 5 + struct.unpack_from("<i", code, call + 1)[0] == 0xa4abf0,
+            "Texture factory call moved")
 
     assets = re.findall(r'\{"([^"]+\.bin)", "([a-f0-9]{64})"\}', policy)
     require({name for name, _ in assets} == {'roads.bin', 'water.bin', 'ground.bin'}, 'Missing asset declaration')

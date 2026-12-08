@@ -96,6 +96,7 @@ bool BindFixtureCallback() {
     return original != nullptr;
 }
 bool StageFullPanel(LogFn log) {
+    ResolveLayout(log, clientImage.data(), clientImage.size());
     return InstallMapKeyPanelHook(log) && BindFixtureCallback();
 }
 bool StagePanel(LogFn) {
@@ -180,8 +181,8 @@ bool ActivationFixtureStart(const GreeneyeHost* host) {
     if (fullPanel || Mode(L"mismatch")) {
         std::string line;
         assert(std::getline(std::ifstream(guardPath), line) && line == legacyMarker);
-        assert(ok == fullPanel && map_natives::KnownBuild(&imageHost) == fullPanel);
-        assert(!map_natives::armOnAcceptance);
+        assert(ok == fullPanel && map_natives::KnownBuild() == fullPanel);
+        assert(!map_natives::g_armed);
     }
     if (experimental_markers::sites.address[0]) Snapshot("stage");
     return ok;

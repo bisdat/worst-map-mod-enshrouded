@@ -404,7 +404,7 @@ void Apply(void* iter, void* view, const System& system) {
     const size_t viewSize = system.reads == 6 && system.writes == 2 ? 0xb8 : system.reads == 2 && system.writes == 1 ? 0x58 : 0;
     if (!viewSize) return;
     void* scene = Read<void*>(view, viewSize - 8);
-    void* renderer = scene ? Read<void*>(scene, 0x98) : nullptr;
+    void* renderer = scene ? Read<void*>(scene, g_sceneRenderer) : nullptr;
     if (!renderer) return;
 #ifdef UMM_DEV_BRIDGE
     g_eyeRenderer.store(renderer, std::memory_order_relaxed);
@@ -577,7 +577,7 @@ void ResolveCreatures(void* iter, void* view, const System& system) {
     const size_t viewSize = system.reads == 6 && system.writes == 2 ? 0xb8 : system.reads == 2 && system.writes == 1 ? 0x58 : 0;
     if (!viewSize) return;
     void* scene = Read<void*>(view, viewSize - 8);
-    auto* renderer = scene ? Read<uint8_t*>(scene, 0x98) : nullptr;
+    auto* renderer = scene ? Read<uint8_t*>(scene, g_sceneRenderer) : nullptr;
     if (!renderer) return;
     AcquireSRWLockExclusive(&creature_live::g_lock);
     size_t kept = 0;
@@ -804,6 +804,13 @@ void RefreshCreatureAggro() {
 // one's return address is the first detour.
 bool NextHook(void* iter, void* view, uint32_t size) {
     UMM_COUNT(HcNext);
+    // (the game's rendering as a clock: it runs many times every frame, on every screen. A pause in it is the whole
+    // game standing still, the window out of focus under a screenshot tool, not a menu tab hiding the map)
+    {
+        const uint64_t now = GetTickCount64();
+        if (now - g_renderTick.load(std::memory_order_relaxed) > 250ULL) g_renderStallTick.store(now, std::memory_order_relaxed);
+        g_renderTick.store(now, std::memory_order_relaxed);
+    }
     UMM_PERF(PerfGlowNext);
     greeneye::Lease lease; // an older generation after a hot reload only calls on
     const bool next = g_next(iter, view, size);
@@ -818,13 +825,11 @@ bool NextHook(void* iter, void* view, uint32_t size) {
 }
 
 void Install() {
-    uint8_t* next = FindUnique("40 57 48 83 EC 20 4C 8B 01 48 8B FA 8B 41 08 4C 8B C9 49 3B 80 ?? 08 00 00");
-    uint8_t* setter = FindUnique("48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 33 DB 4D 8B F0 48 8B FA "
-                                 "48 8B F1 48 39 5A 08 76 46 66 66 0F 1F 84 00 00 00 00 00 48 8B 07 41 B0 01 48 8B CE 8B "
-                                 "14 98 E8 ?? ?? ?? ?? 48 85 C0 74 1D 49 8B 0E 0F B6 14 0B 38 50 78");
-    uint8_t* instance = FindUnique("85 D2 74 29 48 8B 81 C8 01 00 00 44 8B C2 41 81 E0 FF FF FF 00 C1 EA 18");
-    uint8_t* entityComponent = FindUnique("40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC "
-                                          "CC CC CC CC CC CC 4C 8B D1");
+    // (every function and call site below: layout_table.cpp)
+    uint8_t* next = M.glow ? M.glowNext : nullptr;
+    uint8_t* setter = M.glow ? M.glowSetter : nullptr;
+    uint8_t* instance = M.glow ? M.glowInstance : nullptr;
+    uint8_t* entityComponent = M.glow ? M.glowEntityComponent : nullptr;
     if (!next || !setter || !instance || !entityComponent ||
         !DiscoverSystem("dynamic_render_model", g_systems[0]) || !DiscoverSystem("static_render_model", g_systems[1])) {
         if (g_log) g_log("Chest glow: game code not found (next %p, set %p, instance %p, component %p); GG outlines no chests",
@@ -832,32 +837,26 @@ void Install() {
         return;
     }
     g_set = reinterpret_cast<SetFn>(setter);
-    g_create = reinterpret_cast<CreateFn>(FindUnique("40 55 57 41 54 41 56 41 57 48 83 EC 30"));
-    g_transform = reinterpret_cast<TransformFn>(FindUnique("48 8B C4 44 88 48 20 4C 89 40 18 55"));
-    g_delete = reinterpret_cast<DeleteFn>(FindUnique("48 89 6C 24 20 57 41 54 41 56 48 83 EC 30"));
-    g_bind = reinterpret_cast<BindFn>(
-        FindUnique("48 89 5C 24 18 48 89 6C 24 20 56 41 54 41 57 48 83 EC 20 45 33 E4"));
-    g_upload = reinterpret_cast<UploadFn>(FindUnique("48 8B C4 48 89 48 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 88 "
-                                                     "48 81 EC 78 01 00 00 4C 8B 71 18"));
+    g_create = reinterpret_cast<CreateFn>(M.glowCreate);
+    g_transform = reinterpret_cast<TransformFn>(M.glowTransform);
+    g_delete = reinterpret_cast<DeleteFn>(M.glowDelete);
+    g_bind = reinterpret_cast<BindFn>(M.glowBind);
+    g_upload = reinterpret_cast<UploadFn>(M.glowUpload);
     // the palette's group1 / group2 colours (two places each): red and amber for the creature copies
     {
-        static const char* const kFight[2] = {"8B 53 58 E8 ?? ?? ?? ?? 0F 28 C6 48 8D 4C 24 70 0F 28 CE",
-                                              "8B 53 58 E8 ?? ?? ?? ?? 0F 28 C6 0F 28 CE 0F 10 18"};
-        static const char* const kAlert[2] = {"8B 53 5C E8 ?? ?? ?? ?? 0F 28 C6 48 8D 4C 24 70 0F 28 CE",
-                                              "8B 53 5C E8 ?? ?? ?? ?? 0F 28 C6 48 8D 8D ?? ?? ?? ?? 0F 28 CE"};
         void* fightHooks[2] = {reinterpret_cast<void*>(&FightColourHook<0>), reinterpret_cast<void*>(&FightColourHook<1>)};
         void* alertHooks[2] = {reinterpret_cast<void*>(&AlertColourHook<0>), reinterpret_cast<void*>(&AlertColourHook<1>)};
         int hooked = 0;
         for (int k = 0; k < 2; ++k) {
-            if (uint8_t* site = FindUnique(kFight[k]))
+            if (uint8_t* site = M.glowFight[k])
                 hooked += (g_fightNext[k] = reinterpret_cast<ColorFn2>(jumppatch::RedirectCall(site + 3, fightHooks[k]))) != nullptr;
-            if (uint8_t* site = FindUnique(kAlert[k]))
+            if (uint8_t* site = M.glowAlert[k])
                 hooked += (g_alertNext[k] = reinterpret_cast<ColorFn2>(jumppatch::RedirectCall(site + 3, alertHooks[k]))) != nullptr;
         }
         if (g_log) g_log("Chest glow: creature aggro colours %d of 4 palette calls", hooked);
     }
     // the frame function's call staging the render instances (mov rcx, r12; call; cmp qword [r12 + 0xa38], 0)
-    if (uint8_t* site = FindUnique("49 8B CC E8 ?? ?? ?? ?? 49 83 BC 24 38 0A 00 00 00 74")) {
+    if (uint8_t* site = M.glowStage) {
         if (g_upload && jumppatch::CallTarget(site + 3) == reinterpret_cast<void*>(g_upload))
             g_stageNext = reinterpret_cast<UploadFn>(jumppatch::RedirectCall(site + 3, reinterpret_cast<void*>(&StageHook)));
         else if (g_upload) // a previous generation's redirect: chain on it
@@ -865,7 +864,7 @@ void Install() {
     }
     if (g_log) g_log("Chest glow: copies placed before staging %s", g_stageNext ? "ready" : "not found");
     if (!g_stageNext) g_proxyFinal = 0;
-    if (uint8_t* site = FindUnique("8B 53 64 E8 ?? ?? ?? ?? 0F 28 C6 0F 28 CE 0F 28 D6 0F 10 18"))
+    if (uint8_t* site = M.glowPalette)
         g_paletteNext = reinterpret_cast<ColorFn>(jumppatch::RedirectCall(site + 3, reinterpret_cast<void*>(&PaletteHook)));
     if (g_log)
         g_log("Chest glow: late copy placement %s (upload %p)", g_paletteNext ? "ready" : "not found", g_upload);
@@ -951,7 +950,7 @@ void FillTargets(uint8_t* reg, const NearChest* chests, size_t chestCount, uint6
     ReleaseSRWLockExclusive(&g_lock);
 }
 
-// The pins of the quests you're on within kNearMeters of (px, pz): the map's markers (client + 0x36ea00) whose id
+// The pins of the quests you're on within kNearMeters of (px, pz): the map's markers (client + 0x371fd0) whose id
 // an active quest's open objective names (GetQuestFilterHashForMarkerId), quest pins and the places a quest sends
 // you to alike, while that quest's row is on. Area circles (0x454e24f2) are a region, not a thing: left out.
 struct QuestPin {
@@ -959,11 +958,11 @@ struct QuestPin {
     uint32_t row;
 };
 size_t CollectQuestPinsInner(uint8_t* client, float px, float pz, QuestPin* out, size_t cap) {
-    uint8_t* base = *reinterpret_cast<uint8_t**>(client + 0x36ea00);
-    const uint64_t count = *reinterpret_cast<uint64_t*>(client + 0x36ea08);
+    uint8_t* base = *reinterpret_cast<uint8_t**>(client + M.markerArrays[0]);
+    const uint64_t count = *reinterpret_cast<uint64_t*>(client + M.markerCount0);
     if (!base || count == 0 || count > 10000) return 0;
-    auto* entries = reinterpret_cast<FilterEntry*>(client + 0x40eaa0);
-    const size_t filterCount = *reinterpret_cast<uint8_t*>(client + 0x40ebe0);
+    auto* entries = reinterpret_cast<FilterEntry*>(client + M.filterEntries);
+    const size_t filterCount = *reinterpret_cast<uint8_t*>(client + M.filterCount);
     size_t n = 0;
     for (uint64_t i = 0; i < count && n < cap; ++i) {
         const uint8_t* m = base + i * 0xA0;
@@ -1089,7 +1088,7 @@ void UpdateKey(uint8_t* client, bool appFocused) {
     static bool wasDown = false;
     static uint64_t firstTick = 0;
 
-    const bool down = appFocused && BindingDown(g_keys.glow);
+    const bool down = appFocused && PlayKeysFree(client) && BindingDown(g_keys.glow); // (not while typing: a "g" in the chat switched the glow; not under the live view)
     const bool edge = down && !wasDown;
     wasDown = down;
     if (!edge || !client || client[0x1cd8] != 1) return;
@@ -1106,6 +1105,8 @@ void UpdateKey(uint8_t* client, bool appFocused) {
 // The lit chests on screen, through walls: a soft gold glow and a ring pulsing with the outline, the chest's icon in
 // the middle, smaller with distance. Projected the way Find projects (the client's view / projection matrices and
 // the UI window's viewport); behind the camera or looted since: not drawn.
+const void* g_markerIconNow = nullptr; // the icon being drawn (MarkerFault's log)
+int g_markerKindNow = 0;               // 1 creature, 2 chest, 3 quest, 4 deposit
 void DrawMarkersInner(uint8_t* client, void* widgetRaw) {
     const uint64_t now = GetTickCount64();
     if (now >= g_markersUntil) g_markers.clear();
@@ -1189,16 +1190,43 @@ void DrawMarkersInner(uint8_t* client, void* widgetRaw) {
                            : c.questRow                 ? GetIconRefForType(client, c.questRow)
                                                         : DepositIcon(c.deposit);
         if (icon) {
+            g_markerIconNow = icon, g_markerKindNow = c.isCreature ? 1 : c.chest < kTotalChestCount ? 2 : c.questRow ? 3 : 4;
             DrawIconRectAbs(widgetRaw, icon, sx - size * 0.4f, sy - size * 0.4f, size * 0.8f, size * 0.8f, tint, fadeOut);
+            g_markerIconNow = nullptr;
         }
     }
 }
 
+// What faulted in G G's marker drawing (the minimap blinked with G G on, 2026-12-02): the fault's code and place, and
+// the icon being drawn then (g_markerIconNow, set in DrawMarkersInner). Logged at most once every 5 s.
+DWORD g_markerFaultCode = 0;
+uintptr_t g_markerFaultAt = 0;
+int MarkerFault(EXCEPTION_POINTERS* e) {
+    g_markerFaultCode = e && e->ExceptionRecord ? e->ExceptionRecord->ExceptionCode : 0;
+    g_markerFaultAt = e && e->ExceptionRecord ? reinterpret_cast<uintptr_t>(e->ExceptionRecord->ExceptionAddress) : 0;
+    return EXCEPTION_EXECUTE_HANDLER;
+}
 bool SafeDrawMarkersInner(uint8_t* client, void* widgetRaw) {
     __try {
         DrawMarkersInner(client, widgetRaw);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (MarkerFault(GetExceptionInformation())) {
+        static uint64_t toldAt = 0;
+        if (g_log && GetTickCount64() - toldAt > 5000) {
+            toldAt = GetTickCount64();
+            HMODULE owner = nullptr;
+            char where[MAX_PATH] = "?";
+            if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   reinterpret_cast<LPCSTR>(g_markerFaultAt), &owner))
+                GetModuleFileNameA(owner, where, sizeof(where));
+            const char* name = std::strrchr(where, '\\');
+            const uint8_t* id = static_cast<const uint8_t*>(g_markerIconNow);
+            g_log("Chest glow: G G markers faulted (code %08lx at %s+0x%llx), icon kind %d %p %02x%02x%02x%02x%02x%02x%02x%02x", g_markerFaultCode,
+                  name ? name + 1 : where, static_cast<unsigned long long>(owner ? g_markerFaultAt - reinterpret_cast<uintptr_t>(owner) : g_markerFaultAt),
+                  g_markerKindNow, id, id ? id[0] : 0, id ? id[1] : 0, id ? id[2] : 0, id ? id[3] : 0, id ? id[4] : 0, id ? id[5] : 0,
+                  id ? id[6] : 0, id ? id[7] : 0);
+        }
+        g_markerIconNow = nullptr;
         return false;
     }
 }

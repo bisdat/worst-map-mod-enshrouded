@@ -196,6 +196,7 @@ void CheckRendererStaging() {
 void CheckChestBoundary() {
     alignas(8) static uint8_t client[0x480910], world[0x3e20], fog[0x30], marker[0xa0];
     static uint8_t pixels[4 * 1024];
+    M.clientWorld = 0x480900;
     hdpool::At<uint8_t*>(client, 0x480900) = world;
     hdpool::At<uint8_t*>(world, 0x3df8) = client;
     hdpool::At<uint8_t*>(world, 0x3e10) = fog;
@@ -287,12 +288,24 @@ int main(int argc, char** argv) {
                 halls::Draw(node, 0, 0, 200, 200, 100, 100, spot.x, spot.y, spot.z, 2, 2);
                 assert(skip ? strips == 0 : strips > 0);
             }
-            assert(!halls::MapActive() && !halls::g_trapsTried && halls::g_texState == 0);
+            assert(!halls::MapActive());
         }
         assert(halls::NearestRun(5120, 100, 5120) < 0);
         bool corner = true;
-        assert(!halls::ExploredInHall(562, 9002, corner) && !corner);
-        std::puts("PASS: packaged dungeon minimap geometry and plain drawing at all 135 sites");
+        halls::g_curDungeon = 0;
+        assert(halls::ExploredInHall(562, 9002, corner) && corner);
+        halls::g_mapDungeon = 0;
+        halls::g_mapFloor = 0;
+        halls::g_mapLevel = 0;
+        halls::g_mapOverworld = false;
+        assert(halls::MapActive());
+        auto details = halls::MapDetails();
+        assert(details && !details->areas.empty() && details->Get(0));
+        halls::spin::Enter(562, 165, 9002);
+        assert(halls::spin::g_on);
+        halls::spin::Leave();
+        assert(!halls::spin::g_on);
+        std::puts("PASS: minimap geometry at all 135 sites, detailed floor decode and 3D view entry/exit");
         return 0;
     }
     if (argc > 1) {

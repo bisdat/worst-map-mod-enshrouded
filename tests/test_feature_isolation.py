@@ -27,19 +27,15 @@ assert "return true;" not in start.split("GREENEYE_MOD_START {")[1]
 for call in ("VirtualProtect", "ClaimProcess", "RaiseMapTextureBudget", "ApplyAllPatches",
              "InstallMapKeyPanelHook", "UseKeptState", "host->hook", "host->keep", "async_io::"):
     assert call not in start, call
-for call in ("chest_glow::Install(", "chest_glow::UpdateKey(", "chest_glow::DrawMarkers(",
-             "vein_surface::Install(", "vein_sight::InstallZoneHook(", "hall_pan::Install("):
-    assert call not in ui, call
-assert "constexpr bool g_dungeonMaps = false" in ui
-assert "constexpr bool g_dungeonMinimap = true" in ui
-assert "g_dungeonMinimap && halls::Update(client" in ui
-assert "g_dungeonMaps && DrawHdMinimap(" in halls
-assert "g_dungeonMaps && x < kCornerMaxX" in halls
-for routine in ("TileFor", "HdTexturesReady"):
-    assert re.search(r"\b" + routine + r"\([^)]*\) \{\s*if \(!g_dungeonMaps\) return", halls), routine
+for call in ("chest_glow::Install()", "vein_surface::Install()", "shared_pins::Install()",
+             "ResolveLayout(logger)", "halls::spin::Leave()"):
+    assert call in ui, call
+assert "g_dungeonMaps && halls::Update(client" in ui
+assert 'greeneye::Lease lease;' in ui.split("void PlayStateUiHook() {")[1].split("hall_pan::Install()")[0]
+assert "spin::Draw(" in halls and "xpress::UnpackCompressApi(" in halls
 assert "if (!hdpool::Init())" in ui and "hdpool::Request(" in (src / "roads.inl").read_text()
 assert "g_drawWorldMapCanvas(widgetRaw, dummyMapView)" in ui
-assert "vein_kRva" not in (src / "map_natives_table.h").read_text()
+assert "vein_kRva" in (src / "map_natives_table.h").read_text()
 assert "map_natives::Ensure(" in pool and "CheckCrashGuard(host)" in (src / "map_natives.h").read_text()
 assert "IconImage(d.iconRef)" in ui or "DrawIconRectAbs(widget, d.iconRef" in ui
 assert "g_drawImage(parentWidgetRaw, rect, IconImage(" not in ui
@@ -49,4 +45,4 @@ hints = (src / "map_hints.inl").read_text()
 assert "SafeDeskDraw(" not in hints
 assert "g_deskMapState" not in ui and "g_roadsMapState" not in ui
 assert re.search(r"g_endLayer\(layer\);\s*(?://[^\n]*\n\s*)*SafeDeskDraw\(mapState\);", ui)
-print("PASS: diagnostic publication withheld, excluded hook/worker paths isolated, shared pool, terrain and replay guard retained")
+print("PASS: diagnostic publication withheld, upstream feature paths present, shared pool, terrain and replay guard retained")

@@ -21,9 +21,12 @@ def run(args):
         runner = [str(args.proton), "run"] if args.proton else []
         subprocess.run([*runner, str(args.build / "player.exe")], check=True, env=env, timeout=120)
         with zipfile.ZipFile(args.zip) as archive:
-            (base / "halls.bin").write_bytes(archive.read(PREFIX + "halls.bin"))
+            (base / "detail").mkdir()
+            for name in ("halls.bin", "detail/d0_f0_l0_a0.bin"):
+                (base / name).write_bytes(archive.read(PREFIX + name))
         subprocess.run([*runner, str(args.build / "scopes.exe"), "--dungeon-minimap"],
                        check=True, env=env, cwd=base, timeout=120)
+        subprocess.run([*runner, str(args.build / "scopes.exe")], check=True, env=env, cwd=base, timeout=120)
         for ordering in ([], ["--scene-first"], ["--registry-first"], ["--scene-first", "--registry-first"]):
             subprocess.run([*runner, str(args.build / "scopes.exe"), "--complete", *ordering],
                            check=True, env=env, cwd=base, timeout=120)
@@ -41,7 +44,7 @@ def run(args):
                  "mismatch": ["Unsupported executable"],
                  "foreign": ["fixture foreign changed=1 owned=0 writes=7 queued=0"]}
         if args.full_panel:
-            cases["full-panel"] = [*cases["retire"], "all 15 functions found", "MapKeyPanel: hooks installed"]
+            cases["full-panel"] = [*cases["retire"], "all 28 functions found", "35 features, 0 off", "MapKeyPanel: hooks installed"]
         for mode, messages in cases.items():
             d = base / mode
             (d / "kiln").mkdir(parents=True)

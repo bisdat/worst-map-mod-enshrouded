@@ -40,7 +40,6 @@ inline bool Accepted() {
         return false;
     }
     teardown_trace::OpenIfRequested(greeneye::Host()->modDir, greeneye::Host()->log);
-    map_natives::AcceptedCrashGuard();
     SetWorldMapPatchedAtLoad(wantMarkers);
     phase = Phase::Ready;
     Log("Worst Map active; marker edits %s", wantMarkers ? "installed" : "disabled by configuration");

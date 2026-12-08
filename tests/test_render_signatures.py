@@ -6,14 +6,15 @@ from pathlib import Path
 import re
 import sys
 
-source = (Path(__file__).resolve().parents[1] / "src/map_key_panel.cpp").read_text(encoding="utf-8")
-names = "DrawWorldMapCanvas|GetUiDrawList|PushUiClipRect|PopUiClipRect|PushUiOpacity|PopUiOpacity"
-sites = re.findall(r'uint8_t\* (fn(?:' + names + r')) = FindUnique\("([^"]+)"\)', source)
-assert len(sites) == 6, "Missing render signature coverage"
-hint_source = (Path(__file__).resolve().parents[1] / "src/map_hints.inl").read_text(encoding="utf-8")
-hint_sites = re.findall(r'auto\* (bar|one) = FindUnique\("([^"]+)"\)', hint_source)
-assert len(hint_sites) == 2, "Missing native hint signature coverage"
-sites += hint_sites
+root = Path(__file__).resolve().parents[1] / "src"
+source = (root / "layout_table.cpp").read_text(encoding="utf-8")
+hint_source = (root / "map_hints.inl").read_text(encoding="utf-8")
+sites = []
+for name in ("kDrawWorldMapCanvas", "kGetUiDrawList", "kPushClip", "kPopClip", "kPushOpacity",
+             "kPopOpacity", "kHintBar", "kHintEntryBody"):
+    definition = re.search(r'constexpr char ' + name + r'\[\] = ((?:"[^"]+"\s*)+);', source)
+    assert definition, f"Missing {name} signature"
+    sites.append((name, "".join(re.findall(r'"([^"]+)"', definition[1]))))
 paths = sys.argv[1:] or [
     r"C:\temp\enshrouded-re\bin\enshrouded.exe",
     r"C:\Program Files (x86)\Steam\steamapps\common\Enshrouded\enshrouded.exe",
@@ -24,7 +25,7 @@ for path in paths:
         pattern = b"".join(b"." if byte == "??" else re.escape(bytes.fromhex(byte)) for byte in signature.split())
         matches = list(re.finditer(pattern, data, re.DOTALL))
         assert len(matches) == 1, f"{path}: {name}: expected 1 match, found {len(matches)}"
-        if name == "one":
+        if name == "kHintEntryBody":
             # The single hint shows the entry's own text when a flag byte is set: cmp [rdi + flag], bl; je +0x0c;
             # movups [rbp - 0x18], xmm4; mov [rbp - 0x41], bl; movsd [rbp - 8], xmm5. The mod's hints set that flag.
             code = data[matches[0].start():matches[0].start() + 0x300]
