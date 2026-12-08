@@ -4,6 +4,8 @@ Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profil
 
 This build ports upstream 1.3.62 to Kiln. It adds full-screen dungeon floor plans, detailed floor textures and the upstream 3D dungeon preview to the 135-site dataset shipped in kiln.5.
 
+In-game testing on Proton confirmed that both the full-screen dungeon map and the 3D dungeon view work in v1.3.62-kiln.1.
+
 ## Short retest
 
 1. Start the test profile normally, without a launch option. In `kiln/logs/kiln.log`, confirm both “Worst Map staged” and “Worst Map active”. Use a disposable offline world.
@@ -13,6 +15,6 @@ This build ports upstream 1.3.62 to Kiln. It adds full-screen dungeon floor plan
 
 ## Known limitations
 
-Controller access to the Map Key is limited. Keyboard and mouse are the fallback when the controller hook is unavailable. Safe retirement with GPU work pending or the GPU clock unavailable remains unverified in gameplay. Tile work waits for a valid clock. The historical menuHeader crash remains unexplained. In-game validation of the 1.3.62 port is pending.
+Controller access to the Map Key is limited. Keyboard and mouse are the fallback when the controller hook is unavailable. Safe retirement with GPU work pending or the GPU clock unavailable remains unverified in gameplay. Tile work waits for a valid clock. The historical menuHeader crash remains unexplained.
 
 Trace collection is optional. For a diagnostic run, place an empty `teardown-trace.enable` file next to the active mod’s `mod.json` before launch. The mod writes its bounded `worst-map-teardown-<PID>-<tick>.bin` there. Remove the marker to disable collection on the next launch. A trace-file failure is logged and activation continues. Decode a collected trace with `python tests/read_teardown_trace.py <trace.bin>` in the source checkout.
