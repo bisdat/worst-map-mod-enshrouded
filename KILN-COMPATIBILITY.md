@@ -1,6 +1,6 @@
 # Worst Map native compatibility
 
-Worst Map 1.3.58-kiln.4 builds against the official dev.32.20 C headers for Windows x64. The published kiln.2 source commit was `4fc2e81fa00cf58b7776a8393e5bc4ebf9f0b140`. Its three DLL fingerprints all changed in dev.32.22. The active mod package, SDK archive hashes and the Kiln runtime's own exact game-build rules have different purposes. Worst Map's manifest declares Greeneye client API 2. The source/runtime archive pins in CI identify qualification inputs.
+Worst Map 1.3.58-kiln.5 builds against the official dev.32.20 C headers for Windows x64. The published kiln.2 source commit was `4fc2e81fa00cf58b7776a8393e5bc4ebf9f0b140`. Its three DLL fingerprints all changed in dev.32.22. The active mod package, SDK archive hashes and the Kiln runtime's own exact game-build rules have different purposes. Worst Map's manifest declares Greeneye client API 2. The source/runtime archive pins in CI identify qualification inputs.
 
 | Interface | Startup and lifetime contract |
 | --- | --- |

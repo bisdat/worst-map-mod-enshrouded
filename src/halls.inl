@@ -60,7 +60,7 @@ uint16_t g_own[kOwnH][kOwnW]{};
 // Dungeons 0-5 are the Hollow Halls, in the corner; from 6 the Ancient Vaults (ancientLands_beacon_dungeon_01-06: Engine
 // Chambers and the others), out over the island, above or under its ground: one is told by its box and its floors'
 // heights, not by a corner (make_halls.py, from scan_vault.py + trim_vault.py)
-constexpr uint32_t kHallCount = 6, kMaxDungeons = 32;
+constexpr uint32_t kHallCount = 6, kMaxDungeons = 135;
 float g_minY[kMaxDungeons]{}, g_maxY[kMaxDungeons]{}; // each dungeon's floor heights
 bool IsVault(int d) { return d >= static_cast<int>(kHallCount) && d < static_cast<int>(g_dungeonCount); }
 int FloorCount(int d);
