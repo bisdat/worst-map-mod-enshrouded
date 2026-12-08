@@ -843,8 +843,8 @@ bool g_modOff = false;             // Ctrl + Shift + F12: the whole mod switched
 // minimap and the rest stay on. g_worldMapModded is what is in force: the marker patches on and the mod's World Map
 // hooks at work. It follows !g_modOff && !g_vanillaWorldMap once the patches could be switched (SwitchWorldMap).
 bool g_vanillaWorldMap = false;
-// Settings > Advanced > Dungeon Maps: inside a Hollow Hall, Ancient Vault or Spire the World Map and minimap show its
-// own floor plan (halls.inl); off, they show the overworld as the game does
+// The HUD draws the packaged floor geometry. Full-screen dungeon maps and their detailed renderer stay gated.
+constexpr bool g_dungeonMinimap = true;
 constexpr bool g_dungeonMaps = false;
 // Settings > Advanced > Nearby Creatures Only: the creature rows' spawn points are left off the minimap, which shows the
 // live creatures within 75 m instead (creature_live.inl), and G G lights them; the World Map keeps the spawn points
@@ -15452,7 +15452,7 @@ void DrawHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, 
             float hallY = 0.0f;
             char floorText[64]{};
             // (in an Ancient Spire the overworld, as the World Map opens there: the user, 2026-11-14)
-            const bool mmInDungeon = g_dungeonMaps && halls::Update(client, playerX, playerZ, g_lootSection, hallY);
+            const bool mmInDungeon = g_dungeonMinimap && halls::Update(client, playerX, playerZ, g_lootSection, hallY);
             const int mmSpire = mmInDungeon && halls::InSpire(playerX, hallY, playerZ) ? halls::VaultAt(playerX, hallY, playerZ) : -1;
             const bool mmSpireHere = mmSpire >= 0 && halls::FloorAt(mmSpire, hallY) == SpireArrivalFloor(client, mmSpire);
             if (mmSpireHere) mmInVault = true; // (its one-way fast travel pad still not drawn)
@@ -15469,7 +15469,7 @@ void DrawHudMinimapLayerBody(uint8_t* client, HWND foreground, bool appFocused, 
             } else if ((g_minimapInSpire = false), g_minimapShowTerrain) {
                 DrawMinimapTerrain(client, mmCanvas.raw, tx, ty, tw, th, vcx, vcy, playerX, playerZ, pxPerMeterX, pxPerMeterY);
             }
-            if (!halls::InCorner(playerX, playerZ) && (mmSpireHere || halls::VaultAt(playerX, hallY, playerZ) < 0))
+            if (!halls::InCorner(playerX, playerZ) && (!mmInDungeon || mmSpireHere))
                 roads::DrawOnMinimap(mmCanvas.raw, tx, ty, tw, th, vcx, vcy, playerX, playerZ, pxPerMeterX); // Roads, Surface Water
             UMM_LAP(PerfMmRoads);
             if (turnMap) turnWindow.End(vx, vy, vw, vh, vcx, vcy, g_mmRotC, g_mmRotS);

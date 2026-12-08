@@ -250,6 +250,36 @@ int main(int argc, char** argv) {
         return ownsMarkers ? 0 : 1;
     }
 #endif
+    if (argc == 2 && !std::strcmp(argv[1], "--dungeon-minimap")) {
+        using namespace unlock_map_markers;
+        greeneye::SetDataDir(L".\\");
+        assert(halls::Load() && halls::g_dungeonCount == 20);
+        static unsigned strips;
+        g_drawImage = [](void*, const float* rect, const uint32_t* image, const uint64_t*) {
+            assert(*image == 0 && rect[2] > 0 && rect[3] > 0);
+            ++strips;
+        };
+        struct Spot { int site; float x, y, z; };
+        for (const Spot spot : {Spot{0, 562, 165, 9002}, Spot{6, 2362, 1066, 2178},
+                                Spot{12, 6767, 907, 3790}, Spot{19, 4382, 771, 2771}}) {
+            const int run = halls::NearestRun(spot.x, spot.y, spot.z, true);
+            assert(run >= 0 && halls::g_runDungeon[run] == spot.site);
+            halls::g_curDungeon = spot.site;
+            halls::g_gSize = 0;
+            strips = 0;
+            for (bool skip : {true, false}) {
+                SkipDrawsScope pass(skip);
+                halls::Draw(node, 0, 0, 200, 200, 100, 100, spot.x, spot.y, spot.z, 2, 2);
+                assert(skip ? strips == 0 : strips > 0);
+            }
+            assert(!halls::MapActive() && !halls::g_trapsTried && halls::g_texState == 0);
+        }
+        assert(halls::NearestRun(5120, 100, 5120) < 0);
+        bool corner = true;
+        assert(!halls::ExploredInHall(562, 9002, corner) && !corner);
+        std::puts("PASS: packaged dungeon minimap geometry and plain drawing for hall, vault, spire and catacombs");
+        return 0;
+    }
     if (argc > 1) {
         const bool pending = !std::strcmp(argv[1], "--pending");
         const bool complete = !std::strcmp(argv[1], "--complete");

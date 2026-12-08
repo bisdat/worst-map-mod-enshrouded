@@ -92,7 +92,7 @@ int VaultAt(float x, float y, float z) {
 }
 
 bool Load() {
-    if (!g_dungeonMaps) return false;
+    if (!g_dungeonMinimap && !g_dungeonMaps) return false;
     if (g_tried) return g_runs != nullptr;
     g_tried = true;
     const std::string path = greeneye::DataPath("halls.bin");
@@ -119,14 +119,29 @@ bool Load() {
     const size_t rowsAt = beaconsAt + static_cast<size_t>(head[4]) * sizeof(Beacon);
     const size_t runsAt = rowsAt + (static_cast<size_t>(g_rows) + 1) * 4;
     const size_t need = runsAt + static_cast<size_t>(runs) * (sizeof(Run) + 2);
-    if (!read || g_rows == 0 || g_rows > 12288 || g_dungeonCount > kMaxDungeons || need != g_data.size()) {
+    if (!read || !g_dungeonCount || g_rows == 0 || g_rows > 12288 || g_dungeonCount > kMaxDungeons || need != g_data.size()) {
+        g_dungeonCount = 0;
         g_data.clear();
         if (g_log) g_log("Hollow Halls: halls.bin unreadable (reinstall the mod)");
         return false;
     }
-    g_dungeons = reinterpret_cast<const Dungeon*>(g_data.data() + dungeonsAt);
+    const auto* dungeons = reinterpret_cast<const Dungeon*>(g_data.data() + dungeonsAt);
+    const auto* rows = reinterpret_cast<const uint32_t*>(g_data.data() + rowsAt);
+    bool valid = rows[0] == 0 && rows[g_rows] == runs && std::is_sorted(rows, rows + g_rows + 1);
+    for (uint32_t d = 0; valid && d < g_dungeonCount; ++d) {
+        const Dungeon& site = dungeons[d];
+        const uint32_t entries = site.Beacons() + site.Pads() + site.Exits() + site.Floors();
+        valid = site.firstBeacon <= head[4] && entries <= head[4] - site.firstBeacon;
+    }
+    if (!valid) {
+        g_dungeonCount = 0;
+        g_data.clear();
+        if (g_log) g_log("Hollow Halls: invalid row or beacon ranges");
+        return false;
+    }
+    g_dungeons = dungeons;
     g_beacons = reinterpret_cast<const Beacon*>(g_data.data() + beaconsAt);
-    g_rowStart = reinterpret_cast<const uint32_t*>(g_data.data() + rowsAt);
+    g_rowStart = rows;
     g_runs = reinterpret_cast<const Run*>(g_data.data() + runsAt);
     g_runDungeon = g_data.data() + runsAt + static_cast<size_t>(runs) * sizeof(Run);
     g_runMaterial = g_runDungeon + runs;
@@ -324,7 +339,7 @@ bool NearDungeon(float x, float z, int d) {
 // Pins: Explored inside a Hollow Hall: the game's fog of war never clears in the halls' corner, so a spot there counts
 // as explored when it belongs to the hall you're in (or were last in: the World Map shows a hall only from inside it)
 bool ExploredInHall(float x, float z, bool& inCorner) {
-    inCorner = x < kCornerMaxX && z > kCornerMinZ && Load();
+    inCorner = g_dungeonMaps && x < kCornerMaxX && z > kCornerMinZ && Load();
     return inCorner && g_curDungeon >= 0 && g_curDungeon < static_cast<int>(kHallCount) && NearDungeon(x, z, g_curDungeon);
 }
 
@@ -1061,14 +1076,14 @@ bool DrawHdMinimap(void* widgetRaw, float vx, float vy, float vw, float vh, floa
 
 void Draw(void* widgetRaw, float vx, float vy, float vw, float vh, float vcx, float vcy, float px, float py, float pz,
           float pxPerMeterX, float pxPerMeterY) {
-    if (!g_runs) return;
+    if (g_skipDraws || !g_runs) return;
     // Cells sampled every `step` m so a drawn one is at least 1.5 px (far out, the plan is coarser)
     const int step = std::max(1, static_cast<int>(std::ceil(1.5f / std::max(0.01f, pxPerMeterY))));
     const float halfW = vw * 0.5f / pxPerMeterX, halfH = vh * 0.5f / pxPerMeterY;
     Flood(px, py, pz, std::max(96, std::min(320, static_cast<int>(std::ceil(std::max(halfW, halfH))) + 8)));
     if (g_gSize == 0) return;
     // The HD view (the game's textures, halls.inl's renderer), else the plain plan below
-    const bool hd = DrawHdMinimap(widgetRaw, vx, vy, vw, vh, vcx, vcy, px, pz, pxPerMeterX, pxPerMeterY, py);
+    const bool hd = g_dungeonMaps && DrawHdMinimap(widgetRaw, vx, vy, vw, vh, vcx, vcy, px, pz, pxPerMeterX, pxPerMeterY, py);
     const int zTop = static_cast<int>(std::ceil(pz + halfH)), zBottom = static_cast<int>(std::floor(pz - halfH));
     const float xLeft = px - halfW, xRight = px + halfW;
     const int cx0 = static_cast<int>(std::floor(xLeft)), cx1 = static_cast<int>(std::ceil(xRight));
@@ -1107,8 +1122,8 @@ void Draw(void* widgetRaw, float vx, float vy, float vw, float vh, float vcx, fl
             }
         }
     }
-    // In a vault or spire: its traps round your own level (your floor, 4 m under you to 5 m over)
-    {
+    // Detailed overlays use native trap state and pad artwork.
+    if (g_dungeonMaps) {
         const int site = VaultAt(px, py, pz);
         if (site >= 0) {
             const int myF = FloorCount(site) > 1 ? FloorAt(site, py) : -1;
@@ -1233,6 +1248,8 @@ bool Update(uint8_t* client, float px, float pz, const std::string& world, float
     const int run = LocalPlayerY(client, py) ? NearestRun(px, py, pz) : -1;
     const int own = run >= 0 ? NearestRun(px, py, pz, true) : -1; // the dungeon's own floor, for which hall it is
     if (run < 0) {
+        g_curDungeon = -1;
+        g_gSize = 0;
         if (g_stepsDirty && GetTickCount64() - g_stepsSavedTick > 30000ULL) SaveSteps();
         return false;
     }
@@ -1243,8 +1260,10 @@ bool Update(uint8_t* client, float px, float pz, const std::string& world, float
     }
     LoadSteps(world);
     NoteStep(px, py, pz);
-    UpdateTrapLive(px, py, pz); // doors, switches, spikes (once a second)
-    UpdateFireballs(px, py, pz); // the rolling fireballs (~15 times a second)
+    if (g_dungeonMaps) {
+        UpdateTrapLive(px, py, pz);
+        UpdateFireballs(px, py, pz);
+    }
     if (g_stepsDirty && GetTickCount64() - g_stepsSavedTick > 30000ULL) SaveSteps();
     return true;
 }
