@@ -1,0 +1,21 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.32.25">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <KilnModId>worst-map-roads</KilnModId>
+    <KilnModName>Worst Map Roads</KilnModName>
+    <Version>1.4.0-alpha.7</Version>
+    <Authors>bisdat</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Worst Map roads on the world map and menu map tab.</Description>
+    <KilnApiVersion>0.2.49</KilnApiVersion>
+    <KilnSide>client</KilnSide>
+    <KilnClients>none</KilnClients>
+    <KilnServices>Client;Map</KilnServices>
+    <KilnGameIds>None</KilnGameIds>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../data/roads.bin" Link="data/roads.bin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
