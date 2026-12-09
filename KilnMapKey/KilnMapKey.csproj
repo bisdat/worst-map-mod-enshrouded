@@ -1,0 +1,13 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.32.18">
+  <PropertyGroup>
+    <KilnModId>worst-map-key</KilnModId>
+    <KilnModName>Worst Map Key</KilnModName>
+    <Version>0.1.0-alpha.1</Version>
+    <Description>Search and filter stock world-map markers by their Worst Map categories.</Description>
+    <Authors>GreeneyeDS;bisdat</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <KilnSide>client</KilnSide>
+    <KilnServices>Ui;Map;Markers</KilnServices>
+    <NoWarn>$(NoWarn);KILNX033</NoWarn>
+  </PropertyGroup>
+</Project>
