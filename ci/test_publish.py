@@ -12,6 +12,34 @@ from inputs import digest
 from package import DLL, PREFIX, REPO
 
 
+class UpstreamNotesTests(unittest.TestCase):
+    @patch.object(pub, "pages")
+    @patch.object(pub.subprocess, "check_output")
+    def test_published_ancestor_and_candidate_tree(self, git, pages):
+        tags = ["v1.2.8-kiln.1", "v1.2.9-kiln.1", "v1.2.9-kiln.2", "v1.2.10-kiln.1"]
+        pages.return_value = [[dict(tag_name=tags[2], draft=True),
+                               dict(tag_name=tags[1], draft=False)],  # unrelated branch
+                              [dict(tag_name=tags[0], draft=False)]]
+        git.side_effect = ["\n".join([tags[0], tags[2], tags[3]]),
+                           "changelog-1.2.10.txt\nchangelog-1.2.8.txt\nchangelog-1.2.9.txt\nother",
+                           b"nine", b"ten"]
+        notes = pub.upstream_notes(tags[3], "candidate")
+        self.assertIn("### 1.2.9\n\nnine\n\n### 1.2.10\n\nten", notes)
+        self.assertIn(tags[0] + "..." + tags[3], notes)
+        self.assertEqual(git.call_args.args[0], ["git", "show", "candidate:dist/nexus/changelog-1.2.10.txt"])
+
+    @patch.object(pub, "pages")
+    @patch.object(pub.subprocess, "check_output")
+    def test_first_release_and_kiln_only_revision(self, git, pages):
+        previous = "v1.3.62-kiln.1"
+        pages.return_value = [[]]
+        git.side_effect = ["", "changelog-1.3.61.txt\nchangelog-1.3.62.txt", b"current"]
+        self.assertEqual(pub.upstream_notes(previous, "candidate"), "## Upstream changes\n\n### 1.3.62\n\ncurrent")
+        pages.return_value = [[dict(tag_name=previous, draft=False)]]
+        git.side_effect = [previous]
+        self.assertEqual(pub.upstream_notes("v1.3.62-kiln.2", "candidate"), "")
+
+
 class ApprovalTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -32,6 +60,9 @@ class ApprovalTests(unittest.TestCase):
         self.dl = self.root / "download"
         self.dl.mkdir()
         self.write_artifact()
+        notes = patch.object(pub, "upstream_notes", return_value="## Upstream changes\n\nMap fixes")
+        self.notes = notes.start()
+        self.addCleanup(notes.stop)
         for name in ("api", "pages", "download", "gh"):
             patcher = patch.object(pub, name, side_effect=getattr(self, name))
             m = patcher.start()
@@ -79,13 +110,16 @@ class ApprovalTests(unittest.TestCase):
     def gh(self, *args):
         self.assertEqual(args[0], "release")
         if args[1] == "create":
-            self.release = dict(id=7, tag_name=self.tag, draft=True, prerelease=True)
+            body = args[args.index("--notes-file")+1].read_text() if "--notes-file" in args else ""
+            self.release = dict(id=7, tag_name=self.tag, draft=True, prerelease=True, body=body)
         elif args[1] == "upload":
             path = args[3]
             number = len(self.assets) + 1
             self.assets.append(dict(id=number, state="uploaded", name=path.name))
             shutil.copyfile(path, self.root/str(number))
         elif args[1] == "edit":
+            if "--notes-file" in args:
+                self.release["body"] = args[args.index("--notes-file")+1].read_text()
             self.release["draft"] = False
         else:
             self.fail(args)
@@ -147,6 +181,8 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual([c.args[1] for c in self.mutations.call_args_list],
                          ["create", "upload", "upload", "upload", "edit"])
         self.assertFalse(self.release["draft"])
+        self.assertIn("Map fixes", self.release["body"])
+        self.assertIn(self.sha, self.release["body"])
 
     @patch("time.sleep")
     def test_draft_visibility_timeout(self, sleep):
@@ -163,6 +199,7 @@ class ApprovalTests(unittest.TestCase):
         self.gh("release", "upload", self.tag, files[0])
         pub.publish(self.tag, files, ref, self.dl, False)
         self.assertEqual([c.args[1] for c in self.mutations.call_args_list], ["upload", "upload", "edit"])
+        self.assertEqual(self.release["body"].count("Map fixes"), 1)
         self.mutations.reset_mock()
         pub.publish(self.tag, files, ref, self.dl, False)
         (self.root/"1").write_bytes(b"conflicting bytes")

@@ -64,7 +64,9 @@ git tag -a "$tag" "$commit" -m "Gameplay approved Worst Map $tag" \
 git push "https://github.com/$repo.git" "refs/tags/$tag:refs/tags/$tag"
 ```
 
-The read-only job resolves the annotation and verifies the successful candidate workflow, repository, push branch, attempt, peeled commit, ZIP bytes, manifest version and provenance. The publisher repeats verification, stages a GitHub prerelease, compares uploaded files, publishes and downloads all three assets for a final byte check. Retry the same publishing run after a transient failure. Matching draft assets can be reused. An incomplete published release, extra asset or differing bytes require owner review.
+The read-only job resolves the annotation and verifies the successful candidate workflow, repository, push branch, attempt, peeled commit, ZIP bytes, manifest version and provenance. Release notes use the candidate commit’s upstream changelogs in numeric version order, starting after the highest earlier published Kiln version in its Git history. The first release uses its own upstream version. A Kiln-only revision omits the upstream section.
+
+The publisher repeats verification, stages a GitHub prerelease, compares uploaded files, publishes and downloads all three assets for a final byte check. Retry the same publishing run after a transient failure. Matching draft assets can be reused. An incomplete published release, extra asset or differing bytes require owner review.
 
 Candidates have a requested retention of **30 days**, subject to repository retention limits and manual deletion. Download promptly and complete gameplay and tagging before expiry. An expired or deleted Actions artifact blocks publication even when a local copy survives. Before tagging, a fresh trusted build needs its own run metadata, gameplay test and approval. If the tag already exists, preserve it and prepare a new, unused version for that process. Never substitute a rebuild under the old approval.
 

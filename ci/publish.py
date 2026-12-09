@@ -112,6 +112,41 @@ def existing(tag):
     return matches[0] if matches else None
 
 
+def upstream_notes(tag, commit):
+    """Read the candidate tree, even when the publisher is running newer code from main."""
+    def version(name):
+        return tuple(map(int, re.findall(r"[0-9]+", name)))
+
+    current = version(tag)
+    ancestors = set(subprocess.check_output(
+        ["git", "tag", "--merged", commit, "--list", "v*-kiln.*"], text=True).splitlines())
+    previous = max((r["tag_name"] for page in pages("releases?per_page=100") for r in page
+                    if not r["draft"] and r["tag_name"] in ancestors
+                    and re.fullmatch("v" + VERSION, r["tag_name"]) and version(r["tag_name"]) < current),
+                   key=version, default=None)
+    lower = version(previous)[:3] if previous else None
+    upper = current[:3]
+    if lower == upper:
+        return ""
+
+    names = subprocess.check_output(
+        ["git", "ls-tree", "--name-only", commit + ":dist/nexus"], text=True).splitlines()
+    sections = ["## Upstream changes"]
+    for name in sorted(names, key=version):
+        match = re.fullmatch(r"changelog-([0-9]+[.][0-9]+[.][0-9]+)[.]txt", name)
+        if not match:
+            continue
+        number = version(name)
+        if number > upper or (lower and number <= lower) or (lower is None and number != upper):
+            continue
+        body = subprocess.check_output(["git", "show", f"{commit}:dist/nexus/{name}"]).decode("utf-8-sig").strip()
+        if body:
+            sections.extend([f"### {match[1]}", body])
+    if previous:
+        sections.append(f"[Full changes since {previous}](https://github.com/{REPO}/compare/{previous}...{tag})")
+    return "\n\n".join(sections) if len(sections) > 1 else ""
+
+
 def compare(release, files, temp):
     require(release["prerelease"], "existing release is not a prerelease")
     expected = {p.name: p for p in files}
@@ -130,15 +165,19 @@ def publish(tag, files, ref, temp, dry_run):
     missing = compare(release, files, temp) if release else files
     require(not release or release["draft"] or not missing, "published release incomplete")
     require(api("git/ref/tags/" + tag)["object"] == ref, "approval tag changed")
+    if not release or release["draft"]:
+        p = json.loads(files[2].read_bytes())
+        provenance = (f"Approved candidate from {p['source_commit']} for Enshrouded {p['game']} "
+                      f"and Kiln {p['kiln']}. ZIP SHA-256: {digest(files[0])}")
+        changes = upstream_notes(tag, p["source_commit"])
+        notes = temp / "release-notes.md"
+        notes.write_text((changes + "\n\n" if changes else "") + provenance, encoding="utf-8")
     if dry_run:
         print("Dry run passed:", tag, digest(files[0]))
         return
     if not release:
-        p = json.loads(files[2].read_bytes())
-        notes = (f"Approved candidate from {p['source_commit']} for Enshrouded {p['game']} "
-                 f"and Kiln {p['kiln']}. ZIP SHA-256: {digest(files[0])}")
         gh("release", "create", tag, "--repo", REPO, "--verify-tag", "--draft", "--prerelease",
-           "--title", f"Worst Map {tag}", "--notes", notes)
+           "--title", f"Worst Map {tag}", "--notes-file", notes)
         release = existing(tag)
         # The release list can lag a successful draft creation.
         for delay in (1, 2, 4, 8, 16):
@@ -153,7 +192,12 @@ def publish(tag, files, ref, temp, dry_run):
         for path in missing:
             gh("release", "upload", tag, path, "--repo", REPO)
         require(not compare(release, files, temp), "incomplete draft")
-        gh("release", "edit", tag, "--repo", REPO, "--draft=false", "--prerelease")
+        edit_notes = []
+        body = release.get("body") or ""
+        if changes and changes not in body:
+            notes.write_text(changes + "\n\n" + (body or provenance), encoding="utf-8")
+            edit_notes = ["--notes-file", notes]
+        gh("release", "edit", tag, "--repo", REPO, "--draft=false", "--prerelease", *edit_notes)
     final = existing(tag)
     require(final and not final["draft"] and not compare(final, files, temp), "final download verification")
     print("Verified published ZIP:", digest(files[0]))
