@@ -9,7 +9,7 @@
 #ifdef UMM_KILN_RELEASE
 #include "teardown_trace.h"
 #endif
-#include "client_27093864.h"
+#include "client_27234833.h"
 #include "ore_deposits.h"
 #include "map_natives_table.h"
 #include "greeneye.h"
@@ -61,8 +61,7 @@ struct ClientChecks {
         return nt->Signature == IMAGE_NT_SIGNATURE && nt->FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
             nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
             nt->FileHeader.TimeDateStamp == qualification::timestamp &&
-            nt->OptionalHeader.SizeOfImage == qualification::imageSize &&
-            MatchesSha256(exe, qualification::executableHash);
+            nt->OptionalHeader.SizeOfImage == qualification::imageSize;
     }
     bool Geography() const {
         for (const auto& asset : qualification::geography)

@@ -1,6 +1,6 @@
 # In Game Map Markers and Mini Map — The Worst Map Mod (Enshrouded)
 
-**Kiln 1.3.64-kiln.1** targets Enshrouded client build 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22). Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
+**Kiln 1.3.64-kiln.2** targets Enshrouded client build 27234833 and a compatible Kiln runtime (target runtime 0.2.0-dev.32.31). Import the ZIP as a Greeneye client mod and enable it in the test profile. Kiln supplies the Greeneye host. Start the client normally. See the [release notes and short retest](KILN-RELEASE.md).
 
 ![The Worst Map Mod](dist/nexus/images/00-header.jpg)
 
@@ -32,7 +32,7 @@ For candidate CI, local qualification and approved tag publishing, see the [fork
 
 ## Building
 
-Needs Visual Studio 2022 Build Tools (x64) and `KILN_ABI_DIR` pointing to `native/core/abi` from the checksum-verified Kiln 0.2.0-dev.32.20 source release.
+Needs Visual Studio 2022 Build Tools (x64) and `KILN_ABI_DIR` pointing to `native/core/abi` from the checksum-verified Kiln 0.2.0-dev.32.31 source release.
 
 ```
 build.bat   -> bin\loader\unlock-map-markers.dll and mod.json, then runs tests\test_patches.cpp
