@@ -1,8 +1,8 @@
-# Worst Map 1.3.62-kiln.1
+# Worst Map 1.3.64-kiln.1
 
 Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profile. Use one copy of Worst Map. The client must match Enshrouded 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22) with its built-in Greeneye API 2 host. The archive contains the client mod and its data. Profile activation is sufficient for a normal launch.
 
-This build ports upstream 1.3.62 to Kiln. It adds full-screen dungeon floor plans, detailed floor textures and the upstream 3D dungeon preview to the 135-site dataset shipped in kiln.5.
+This build incorporates upstream 1.3.63 and 1.3.64. It fixes stability issues in Map Desk, dungeon rendering, shared pins and logging. When Kiln loads a versioned Library copy, the mod keeps player settings and map progress in the game’s greeneye folder and imports saves from earlier Library copies.
 
 In-game testing on Proton confirmed that both the full-screen dungeon map and the 3D dungeon view work in v1.3.62-kiln.1.
 

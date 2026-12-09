@@ -3495,7 +3495,7 @@ bool ReplayMark(uint8_t* client, const MarkStep& s) {
 // The history is kept in filter_history.txt, so Ctrl+Z still reaches back after a hot reload or a restart: the rows'
 // hashes once, then each snapshot as one 0/1 per row (the last one seen, the undo steps oldest first, the redo steps).
 // A file for other rows (another world, a build with new rows) starts the history over like a world change.
-std::string FilterHistoryPath() { return greeneye::DataPath("filter_history.txt"); }
+std::string FilterHistoryPath() { return greeneye::SavePath("filter_history.txt"); }
 
 void SaveFilterHistory() {
     if (g_filterLastSeen.states.empty()) return;
@@ -4152,7 +4152,7 @@ size_t g_lootPendingChest = kTotalChestCount; // chest the interact key was pres
 uint64_t g_lootPendingTick = 0;
 
 std::string GetLootedChestsPath() {
-    return greeneye::DataPath("looted_chests.ini");
+    return greeneye::SavePath("looted_chests.ini");
 }
 
 void CollectAltarPositions(uint8_t* client, std::vector<std::pair<int32_t, int32_t>>& out) {
@@ -14519,7 +14519,7 @@ void SetMinimapMouseControl(bool enable, HWND hwnd) {
 
 // The mod's folder, not the DLL's: a hot-reloaded generation runs from a shadow copy in .hot\.
 std::string GetMinimapConfigPath() {
-    return greeneye::DataPath("minimap_config.ini");
+    return greeneye::SavePath("minimap_config.ini");
 }
 
 // [Keys] from the file; writeMissing (the first read) adds the ones it lacks, so they can be found there.
@@ -22217,7 +22217,8 @@ void SafePickQuestPinUnderCursor() {
 
 // The icon the game draws enlarged (its hover), near the cursor: over 1.12 times the smallest of its type this frame
 const FrameIcon* GameEnlargedIcon() {
-    std::unordered_map<uint32_t, float> smallest;
+    static std::unordered_map<uint32_t, float> smallest;
+    smallest.clear();
     for (const FrameIcon& f : g_frameIcons) {
         auto it = smallest.find(f.type);
         if (it == smallest.end() || f.half < it->second) smallest[f.type] = f.half;
@@ -24222,11 +24223,12 @@ void UseKeptState(KeptState* kept) {
 
 uint64_t g_reloadAskedAt = 0;
 bool MapKeyPanelReloadReady() {
-    return chest_glow::g_proxyCount == 0 || GetTickCount64() - g_reloadAskedAt > 2000ULL;
+    return (chest_glow::g_proxyCount == 0 && desk::Idle()) || GetTickCount64() - g_reloadAskedAt > 2000ULL;
 }
 void ResumeMapKeyPanelAfterFailedReload() {
-    desk::g_edgeStopping = false;
     InterlockedExchange(&chest_glow::g_dropProxies, 0);
+    desk::g_edgeStopping = false;
+    desk::Resume();
 }
 
 void PrepareMapKeyPanelForReload() {
@@ -24236,6 +24238,7 @@ void PrepareMapKeyPanelForReload() {
 #ifdef UMM_DEV_BRIDGE
     live_view::Leave();
 #endif
+    desk::Stop();
     desk::g_edgeStopping = true;
     desk::HideGameEdge(false); // the game's map edge back
     g_padKeyFocus = false; // the game reads the pad again
@@ -24258,6 +24261,8 @@ void PrepareMapKeyPanelForReload() {
     }
     SetMinimapMouseControl(false, nullptr);
     ReleaseTownPortalSource();
+    halls::ReleaseHhpBlock();
+    minimap_players::ReleasePortalColours();
     if (g_findDialogOpen) {
         CloseNativeFindDialog();
     }

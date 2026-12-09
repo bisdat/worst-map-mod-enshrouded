@@ -2,6 +2,7 @@
 #pragma once
 #include "experimental_markers.h"
 #include "async_io.h"
+#include "save_move.inl"
 #include "map_natives.h"
 #include <atomic>
 #include <cstdarg>
@@ -100,6 +101,9 @@ bool Start(const GreeneyeHost* host, Checks& checks, Panel&& panel) {
         return false;
     }
     greeneye::SetDataDir(host->modDir);
+    greeneye::UseHost(host);
+    if (greeneye::SetSaveDir(host->modDir, "unlock-map-markers"))
+        save_move::Run(host->modDir, Log);
     map_natives::qualifiedToken = host->token;
     UseExperimentalFrameClock(checks.clock);
     if (!Stage(host, checks.base, panel, !VanillaWorldMapInConfig())) {

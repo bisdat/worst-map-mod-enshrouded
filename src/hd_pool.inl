@@ -158,6 +158,7 @@ void Tick(void* scene) {
     if (g_adoptOnTick) {
         // TickHook holds this active generation's lease. Pending pixel buffers
         // belonged to the previous DLL and cannot be uploaded by this one.
+        s.error = 0;
         for (auto& slot : s.slots) {
             slot.queued = false;
             slot.pending = 0;
@@ -185,6 +186,7 @@ void Tick(void* scene) {
             if(g_log)g_log("Hollow Halls GPU pool: upload failed; plain maps, no retry");
             return;
         }
+        std::vector<uint32_t>().swap(g_pixels[i]); // release 256 KB CPU staging buffer once uploaded to GPU
         ++uploaded;
     }
     static uint64_t logged=0;
