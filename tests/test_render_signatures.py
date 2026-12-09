@@ -16,9 +16,12 @@ for name in ("kDrawWorldMapCanvas", "kGetUiDrawList", "kPushClip", "kPopClip", "
     assert definition, f"Missing {name} signature"
     sites.append((name, "".join(re.findall(r'"([^"]+)"', definition[1]))))
 paths = sys.argv[1:] or [
-    r"C:\temp\enshrouded-re\bin\enshrouded.exe",
-    r"C:\Program Files (x86)\Steam\steamapps\common\Enshrouded\enshrouded.exe",
+    p for p in [
+        r"C:\temp\enshrouded-re\bin\enshrouded.exe",
+        r"C:\Program Files (x86)\Steam\steamapps\common\Enshrouded\enshrouded.exe",
+    ] if Path(p).exists()
 ]
+assert paths, "No enshrouded.exe binary found to check"
 for path in paths:
     data = Path(path).read_bytes()
     for name, signature in sites:
