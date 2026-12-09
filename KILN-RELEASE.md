@@ -1,6 +1,8 @@
-# Worst Map 1.3.64-kiln.1
+# Worst Map 1.3.64-kiln.2
 
-Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profile. Use one copy of Worst Map. The client must match Enshrouded 27093864 and a compatible Kiln runtime (qualification targets 0.2.0-dev.32.20 and dev.32.22) with its built-in Greeneye API 2 host. The archive contains the client mod and its data. Profile activation is sufficient for a normal launch.
+Import the ZIP as a Greeneye client mod and enable it in an isolated Kiln profile. Use one copy of Worst Map. The client must match Enshrouded 27234833 and a compatible Kiln runtime (target runtime 0.2.0-dev.32.31) with its built-in Greeneye API 2 host. The archive contains the client mod and its data. Profile activation is sufficient for a normal launch.
+
+Startup now checks the loaded client’s PE metadata, marker sites and native bindings without hashing the executable on disk. Build 27234833 moved the reviewed marker and map locations. Gameplay on this build is pending.
 
 This build incorporates upstream 1.3.63 and 1.3.64. It fixes stability issues in Map Desk, dungeon rendering, shared pins and logging. When Kiln loads a versioned Library copy, the mod keeps player settings and map progress in the game’s greeneye folder and imports saves from earlier Library copies.
 

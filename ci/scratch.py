@@ -30,7 +30,7 @@ def run(args):
         for ordering in ([], ["--scene-first"], ["--registry-first"], ["--scene-first", "--registry-first"]):
             subprocess.run([*runner, str(args.build / "scopes.exe"), "--complete", *ordering],
                            check=True, env=env, cwd=base, timeout=120)
-        cases = {"archive": ["running Kiln 0.0.0-compathost", "Unsupported executable fingerprint", "0 of 1 Greeneye mod(s) started",
+        cases = {"archive": ["running Kiln 0.0.0-compathost", "Unsupported executable PE metadata", "0 of 1 Greeneye mod(s) started",
                              "read_original=ok live_patched=no"],
                  "retire": ["fixture callback changed=4 owned=4 writes=4 queued=0",
                             "fixture prepare changed=0 owned=0 writes=8 queued=0"],
@@ -80,7 +80,7 @@ def run(args):
             if mode != "archive":
                 data = (d / "markers.bin").read_bytes()
                 require(len(data) == 0xd50000, mode)
-                for i, (rva, size) in enumerate([(0x31989d, 6), (0x319ec9, 58), (0xd4bbe5, 3), (0xd4bbd2, 2)]):
+                for i, (rva, size) in enumerate([(0x31998d, 6), (0x319fb9, 58), (0xd4be65, 3), (0xd4be52, 2)]):
                     expected = data[128*i:128*i+size]
                     if mode == "foreign" and i == 2:
                         expected = bytes([0x91, 0x90, 0x90])

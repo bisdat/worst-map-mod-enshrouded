@@ -2,14 +2,13 @@
 
 #include "catalogue_textures.h"
 #include "patches.h"
-#include "client_27093864.h"
+#include "client_27234833.h"
 #include <string>
 
 namespace qualification {
-inline constexpr char executableHash[] = "12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33";
-inline constexpr uint32_t timestamp = 0x6b10442d;
-inline constexpr uint32_t imageSize = 0x2a7b000;
-inline constexpr uint32_t markerRvas[] = {0x31989d, 0x319ec9, 0xd4bbe5, 0xd4bbd2};
+inline constexpr uint32_t timestamp = 0x6b181721;
+inline constexpr uint32_t imageSize = 0x2a7c000;
+inline constexpr uint32_t markerRvas[] = {0x31998d, 0x319fb9, 0xd4be65, 0xd4be52};
 struct Asset { const char* file; const char* sha256; };
 inline constexpr Asset geography[] = {
     {"roads.bin", "b0980dac2409f46c9ea1cf2b75b94f8c089a566a2659dcafa08696ef747a48f3"},
@@ -43,7 +42,7 @@ bool BindingMatches(const Host& host, uint8_t* base, const Binding& binding) {
 template<class Checks>
 const char* TargetFailure(Checks& checks) {
     if (auto error = checks.HostFailure()) return error;
-    if (!checks.Executable()) return "Unsupported executable fingerprint or PE metadata";
+    if (!checks.Executable()) return "Unsupported executable PE metadata";
     if (!checks.Geography()) return "Missing or changed geographical data";
     if (!checks.Textures()) return "Unreadable active UI texture catalogue";
     if (!checks.Markers()) return "Marker sites differ from the reviewed stock client";

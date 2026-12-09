@@ -1,6 +1,6 @@
 # Worst Map release guide
 
-The release source is `main` in `bisdat/worst-map-mod-enshrouded`. The supported pair is Enshrouded client **27093864** and Kiln with the required Greeneye and render contracts (build SDK **0.2.0-dev.32.20**, qualification targets **dev.32.20** and **dev.32.22**). See [native compatibility](KILN-COMPATIBILITY.md). The [package notes](KILN-RELEASE.md) cover installation, the short gameplay retest and known limitations. The [repository policy](AGENTS.md) covers authorisation.
+The release source is `main` in `bisdat/worst-map-mod-enshrouded`. The supported pair is Enshrouded client **27234833** and Kiln with the required Greeneye and render contracts (build SDK **0.2.0-dev.32.31**, additional scratch-provider coverage **dev.32.22**). See [native compatibility](KILN-COMPATIBILITY.md). The [package notes](KILN-RELEASE.md) cover installation, the short gameplay retest and known limitations. The [repository policy](AGENTS.md) covers authorisation.
 
 ## Build and qualify a candidate
 

@@ -13,7 +13,7 @@ if not exist "%GREENEYE_COMMON%\greeneye.h" (
 )
 
 if not exist "%KILN_ABI_DIR%\kiln_greeneye.h" (
-    echo Set KILN_ABI_DIR to the verified Kiln dev.32.20 native/core/abi directory.
+    echo Set KILN_ABI_DIR to the verified Kiln dev.32.31 native/core/abi directory.
     exit /b 1
 )
 

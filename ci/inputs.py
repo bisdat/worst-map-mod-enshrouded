@@ -6,13 +6,13 @@ import subprocess
 import tarfile
 import zipfile
 
-KILN = "0.2.0-dev.32.20"
-GAME = "27093864"
+KILN = "0.2.0-dev.32.31"
+GAME = "27234833"
 SOURCE = f"kiln-{KILN}-src.tar.gz"
 RUNTIME = f"kiln-runtime-{KILN}.zip"
 PINS = {
-    SOURCE: "a630441a3e2bc12c723c1d346754833bc6febb8d1b511f6c19163aa2c8aac17b",
-    RUNTIME: "6486a6e0c2b60a22916b0aabdd2e39496c990eb278e3c01f11d685d428181dcd",
+    SOURCE: "3eabdfb166229df8d61ab82fef51030182a44235709eb131e554e53d0f9aa880",
+    RUNTIME: "985486a1835fd88a40932cb0ca09e27bda4811255a7737517ea5b22f75b3971c",
 }
 
 

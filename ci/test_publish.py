@@ -76,8 +76,8 @@ class ApprovalTests(unittest.TestCase):
         self.sha = digest(self.bundle)
         self.message = f"Approved\n\nCandidate-Run: 12\nCandidate-Attempt: 2\nZIP-SHA256: {self.sha}\n"
         p = dict(repository=REPO, workflow=pub.WORKFLOW, source_commit=self.commit, run_id="12",
-                 run_attempt="2", version=self.tag[1:], zip_sha256=self.sha, game="27093864",
-                 kiln="0.2.0-dev.32.20", inputs={"test": "pin"}, toolchain={"test": "fixture"})
+                 run_attempt="2", version=self.tag[1:], zip_sha256=self.sha, game="27234833",
+                 kiln="0.2.0-dev.32.31", inputs={"test": "pin"}, toolchain={"test": "fixture"})
         with ZipFile(self.root/"outer", "w") as z:
             z.write(self.bundle, self.bundle.name)
             z.writestr(self.bundle.name+".sha256", f"{self.sha}  {self.bundle.name}\n")

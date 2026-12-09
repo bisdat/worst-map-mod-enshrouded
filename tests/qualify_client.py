@@ -18,14 +18,14 @@ def require(condition, reason):
 def inspect(exe):
     data = exe.read_bytes()
     policy = (SRC / "qualification.h").read_text()
-    digest = re.search(r'executableHash\[\] = "([0-9a-f]{64})"', policy)[1]
+    digest = "598f0973a2bc5752f0e9ce1f70a5fccbe1387f9b9a0a19100b8aa80dabdf21d6"
     require(hashlib.sha256(data).hexdigest() == digest, "Unsupported client SHA-256")
     pe = struct.unpack_from("<I", data, 60)[0]
     machine, sections, stamp = struct.unpack_from("<HHI", data, pe + 4)
     magic = struct.unpack_from("<H", data, pe + 24)[0]
     size = struct.unpack_from("<I", data, pe + 80)[0]
     require(data[pe:pe + 4] == b"PE\0\0" and (machine, stamp, magic, size) ==
-            (0x8664, 0x6b10442d, 0x20b, 0x2a7b000), "Unexpected PE metadata")
+            (0x8664, 0x6b181721, 0x20b, 0x2a7c000), "Unexpected PE metadata")
     base = struct.unpack_from("<Q", data, pe + 48)[0]
     start = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
     headers = (struct.unpack_from("<8sIIII", data, start + i * 40) for i in range(sections))
@@ -45,7 +45,7 @@ def inspect(exe):
                                        f"--stop-address={addr + length + 15}", exe], text=True)
         require(re.search(rf"^\s*{addr + length:x}:", dis, re.M), f"Split instruction at {at:#x}+{length}")
 
-    bindings = (SRC / "client_27093864.h").read_text()
+    bindings = (SRC / "client_27234833.h").read_text()
     rows = re.findall(r'\{"(\w+)", "([^"]+)",\s*(0x\w+), (0x\w+), (\d+), \{([^}]*)\}\}', bindings)
     require(len(rows) == 47, "Unexpected reviewed map binding count")
     preflight = (SRC / "main.cpp").read_text()
@@ -71,19 +71,19 @@ def inspect(exe):
             boundary(at, tile_hooks[name])
 
     mesh = dict(re.findall(r'g_(\w+)=host->find\("([^"]+)"', (SRC / "ui_mesh.h").read_text()))
-    for name, address in (("allocate", 0x11ccf10), ("submit", 0x11d65e0), ("set", 0x11fd7a0)):
+    for name, address in (("allocate", 0x11cd440), ("submit", 0x11d6b10), ("set", 0x11fdcd0)):
         require(unique(mesh[name]) == address, "Mesh binding moved: " + name)
     shader = re.search(r'\{((?:"[0-9A-F? ]+"\s*)+),\s*(\d+), reinterpret_cast', (SRC / "map_shader.inl").read_text())
-    require(shader and unique("".join(re.findall(r'"([^"]+)"', shader[1]))) == 0x1008e40 and
+    require(shader and unique("".join(re.findall(r'"([^"]+)"', shader[1]))) == 0x1009360 and
             int(shader[2]) == 13, "Terrain shader hook differs")
-    boundary(0x1008e40, 13)
+    boundary(0x1009360, 13)
 
     # The texture factory's sole argument (RCX = RBP) points to the config.
     heap = unique("48 C7 85 A8 00 00 00 00 00 00 08 48 C7 85 B0 00 00 00 00 00 40 00 "
                   "48 C7 85 B8 00 00 00 00 00 B0 04") - rva
     require(code[heap - 41:heap - 37] == bytes.fromhex("48 8d 4d 00"), "Texture config argument moved")
     call = heap + 33
-    require(code[call] == 0xe8 and rva + call + 5 + struct.unpack_from("<i", code, call + 1)[0] == 0xa4abf0,
+    require(code[call] == 0xe8 and rva + call + 5 + struct.unpack_from("<i", code, call + 1)[0] == 0xa4ae60,
             "Texture factory call moved")
 
     assets = re.findall(r'\{"([^"]+\.bin)", "([a-f0-9]{64})"\}', policy)
