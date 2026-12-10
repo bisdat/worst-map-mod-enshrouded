@@ -1,4 +1,10 @@
-# Worst Map Roads · 1.4.0-beta.1
+# Worst Map Roads · 1.4.0-beta.2 candidate
+
+In Kiln’s client settings for **Worst Map Roads**, **Show Roads** starts on and **Show Shroud Roots** starts off. Each switch applies live to both map screens. Purple diamonds identify achievement-tracked roots with known positions, including those inside Elixir Wells. They also mark roots your character has already cleared. Both layers follow **Above Fog**. On first use, the diamonds appear after Kiln finishes indexing the local game data.
+
+For a client check, open the map near a known root, enable the root layer, and switch roads off. Pan and zoom on both map screens, then switch roots off and confirm the purple diamonds disappear.
+
+## Previous beta
 
 Import the [Roads beta.1 release ZIP](https://github.com/bisdat/worst-map-mod-enshrouded/releases/tag/roads-v1.4.0-beta.1) into a Kiln client profile. The tile upload fix shipped in dev.32.28. The owner tested the alpha.7 candidate of the same roads implementation and confirmed visible, stable roads on the menu map tab on Bazzite/Proton with dev.32.29. [Gameplay results](https://github.com/frostdev-ops/kiln/issues/184#issuecomment-7501553662) Launch normally and enter a world. Open M or the menu map tab. The default draws roads under exploration fog. In Kiln's client settings for Worst Map Roads, toggle **Above Fog** to compare the same road across an exploration boundary. The setting applies on the client tick. The layer registers no input or markers.
 
