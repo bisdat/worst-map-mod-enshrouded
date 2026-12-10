@@ -100,4 +100,26 @@ Check(SpinWait.SpinUntil(() => { Client.Step(); return Map.Layer != previous; },
 var registered = Map.Layer;
 Client.Step();
 Check(registered == Map.Layer, "late registration happens once");
+var roots = Map.Roots;
+var settings = ((ModConfig<RoadOptions>)Config.Current!).Value;
+Check(registered.Visible && !roots.Visible, "existing profiles keep roads only by default");
+settings.ShowRoads = false;
+settings.ShowShroudRoots = true;
+settings.AboveFog = true;
+Client.Step();
+Check(!registered.Visible && roots.Visible && roots.Fog == MapFogPlacement.AboveFog, "independent visibility and root fog placement");
+var rootFrame = new MapLayerFrame { Layer = roots, PixelsPerMetre = 0.5 };
+Map.DrawRoots(rootFrame);
+Check(rootFrame.Bounds.Count == 0, "no draws before root positions are indexed");
+WorldProgress.ShroudRoots.AddRange([new(new(3000, 10, 2900)), new(null), new(new(6000, 0, 9000)), new(new(3100, 25, 2900))]);
+WorldProgress.BossesReady = true;
+Check(SpinWait.SpinUntil(() => { Client.Step(); Map.DrawRoots(rootFrame); return roots.Calls.Count > 0; }, 2500),
+    "late root index supplies the glyph");
+Check(rootFrame.Bounds.SequenceEqual([new MapWorldBounds(2983, 2883, 3017, 2917), new(3083, 2883, 3117, 2917)]) &&
+    roots.Calls.Count == 1, "visible positioned roots share one glyph centred at each world location");
+settings.ShowShroudRoots = false;
+settings.ShowRoads = true;
+Client.Step();
+Check(!roots.Visible && registered.Visible, "switching back to roads only");
 late.OnUnload();
+Check(roots.Disposed, "root layer released on unload");

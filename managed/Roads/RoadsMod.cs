@@ -4,7 +4,13 @@ namespace WorstMap.Roads;
 
 public sealed class RoadOptions
 {
-    [Comment("Draw roads above unexplored fog for the map-layer test.")]
+    [Comment("Show roads on the world map.")]
+    public bool ShowRoads { get; set; } = true;
+
+    [Comment("Show shroud root locations, including Elixir Wells.")]
+    public bool ShowShroudRoots { get; set; }
+
+    [Comment("Draw enabled layers above unexplored fog.")]
     public bool AboveFog { get; set; }
 }
 
@@ -12,6 +18,8 @@ public sealed class RoadsMod : Mod
 {
     private RoadGrid grid = null!;
     private MapLayer? layer;
+    private MapLayer? roots;
+    private readonly RootOverlay rootOverlay = new();
     private ModConfig<RoadOptions> options = null!;
     private sealed class Painting
     {
@@ -51,7 +59,9 @@ public sealed class RoadsMod : Mod
         if (layer != null || Environment.TickCount64 < nextRegistrationCheck) return;
         nextRegistrationCheck = Environment.TickCount64 + 1000;
         if (!Map.LayersAvailable) return;
-        layer = Map.AddLayer(new MapLayerOptions("Worst Map Roads") { Fog = Placement }, Draw);
+        layer = Map.AddLayer(new MapLayerOptions("Worst Map Roads") { Fog = Placement, Visible = options.Value.ShowRoads }, Draw);
+        roots = Map.AddLayer(new MapLayerOptions("Shroud Roots")
+        { Fog = Placement, SortOrder = 1, Visible = options.Value.ShowShroudRoots }, rootOverlay.Draw);
         Context.Log.Info($"Road layer registered, fog={layer.Fog}.");
     }
 
@@ -107,6 +117,13 @@ public sealed class RoadsMod : Mod
             nextReport = now + 5000;
         }
         if (layer == null) return;
+        if (roots != null)
+        {
+            if (roots.Visible != options.Value.ShowShroudRoots) roots.Visible = options.Value.ShowShroudRoots;
+            if (roots.Fog != Placement) roots.Fog = Placement;
+            if (open && roots.Visible) rootOverlay.LoadPositions(Context);
+        }
+        if (layer.Visible != options.Value.ShowRoads) layer.Visible = options.Value.ShowRoads;
         if (layer.Fog != Placement) layer.Fog = Placement;
         if (painting is not { Job.IsCompleted: true } work) return;
         painting = null;
@@ -138,6 +155,8 @@ public sealed class RoadsMod : Mod
     public override void OnUnload()
     {
         Client.Tick -= Tick;
+        roots?.Dispose();
+        roots = null;
         layer?.Dispose();
         layer = null;
         painting = null;
