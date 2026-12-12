@@ -1,6 +1,6 @@
-# Worst Map Roads · 1.4.0-beta.2 candidate
+# Worst Map Roads · 1.4.0-beta.3 candidate
 
-In Kiln’s client settings for **Worst Map Roads**, **Show Roads** starts on and **Show Shroud Roots** starts off. Each switch applies live to both map screens. Purple diamonds identify achievement-tracked roots with known positions, including those inside Elixir Wells. They also mark roots your character has already cleared. Both layers follow **Above Fog**. On first use, the diamonds appear after Kiln finishes indexing the local game data.
+In Kiln’s client settings for **Worst Map Roads**, **Show Roads** starts on and **Show Shroud Roots** starts off. Each switch applies live to both map screens. Purple diamonds identify achievement-tracked roots with known positions, including those inside Elixir Wells. They also mark roots your character has already cleared. Gold obelisk symbols mark the 13 achievement-tracked Ancient Obelisks, including ones already read. **Show Ancient Obelisks** starts off and applies live on both map screens. All three layers follow **Above Fog**. On first use, the diamonds appear after Kiln finishes indexing the local game data.
 
 For a client check, open the map near a known root, enable the root layer, and switch roads off. Pan and zoom on both map screens, then switch roots off and confirm the purple diamonds disappear.
 

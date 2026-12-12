@@ -10,6 +10,9 @@ public sealed class RoadOptions
     [Comment("Show shroud root locations, including Elixir Wells.")]
     public bool ShowShroudRoots { get; set; }
 
+    [Comment("Show Ancient Obelisk locations on the map.")]
+    public bool ShowAncientObelisks { get; set; }
+
     [Comment("Draw enabled layers above unexplored fog.")]
     public bool AboveFog { get; set; }
 }
@@ -19,6 +22,8 @@ public sealed class RoadsMod : Mod
     private RoadGrid grid = null!;
     private MapLayer? layer;
     private MapLayer? roots;
+    private MapLayer? obelisks;
+    private readonly MarkerOverlay obeliskOverlay = ObeliskOverlay.Create();
     private readonly RootOverlay rootOverlay = new();
     private ModConfig<RoadOptions> options = null!;
     private sealed class Painting
@@ -61,7 +66,9 @@ public sealed class RoadsMod : Mod
         if (!Map.LayersAvailable) return;
         layer = Map.AddLayer(new MapLayerOptions("Worst Map Roads") { Fog = Placement, Visible = options.Value.ShowRoads }, Draw);
         roots = Map.AddLayer(new MapLayerOptions("Shroud Roots")
-        { Fog = Placement, SortOrder = 1, Visible = options.Value.ShowShroudRoots }, rootOverlay.Draw);
+        { Fog = Placement, SortOrder = 1, Visible = options.Value.ShowShroudRoots }, rootOverlay.Markers.Draw);
+        obelisks = Map.AddLayer(new MapLayerOptions("Ancient Obelisks")
+        { Fog = Placement, SortOrder = 2, Visible = options.Value.ShowAncientObelisks }, obeliskOverlay.Draw);
         Context.Log.Info($"Road layer registered, fog={layer.Fog}.");
     }
 
@@ -123,6 +130,11 @@ public sealed class RoadsMod : Mod
             if (roots.Fog != Placement) roots.Fog = Placement;
             if (open && roots.Visible) rootOverlay.LoadPositions(Context);
         }
+        if (obelisks != null)
+        {
+            if (obelisks.Visible != options.Value.ShowAncientObelisks) obelisks.Visible = options.Value.ShowAncientObelisks;
+            if (obelisks.Fog != Placement) obelisks.Fog = Placement;
+        }
         if (layer.Visible != options.Value.ShowRoads) layer.Visible = options.Value.ShowRoads;
         if (layer.Fog != Placement) layer.Fog = Placement;
         if (painting is not { Job.IsCompleted: true } work) return;
@@ -155,6 +167,8 @@ public sealed class RoadsMod : Mod
     public override void OnUnload()
     {
         Client.Tick -= Tick;
+        obelisks?.Dispose();
+        obelisks = null;
         roots?.Dispose();
         roots = null;
         layer?.Dispose();
