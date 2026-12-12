@@ -84,6 +84,8 @@ public class MapLayer
 public static class Map
 {
     public static MapLayer Layer = null!;
+    public static MapLayer Obelisks = null!;
+    public static Action<MapLayerFrame> DrawObelisks = null!;
     public static MapLayer Roots = null!;
     public static Action<MapLayerFrame> DrawRoots = null!;
     public static bool LayersAvailable = true;
@@ -94,6 +96,11 @@ public static class Map
     public static Action<MapLayerFrame> Draw = null!;
     public static MapLayer AddLayer(MapLayerOptions options, Action<MapLayerFrame> draw)
     {
+        if (options.Name == "Ancient Obelisks")
+        {
+            DrawObelisks = draw;
+            return Obelisks = new() { Fog = options.Fog, Visible = options.Visible };
+        }
         if (options.Name == "Shroud Roots")
         {
             DrawRoots = draw;
